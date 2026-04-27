@@ -1,0 +1,6 @@
+@Taskplanner.Server_HostAddress = http://localhost:5086
+
+GET {{Taskplanner.Server_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
