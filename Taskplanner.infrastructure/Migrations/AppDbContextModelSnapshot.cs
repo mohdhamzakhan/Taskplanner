@@ -44,6 +44,16 @@ namespace Taskplanner.infrastructure.Migrations
                         .HasColumnType("NVARCHAR2(300)")
                         .HasColumnName("ASSIGNEE_OTHER_NAME");
 
+                    b.Property<string>("Category")
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("CATEGORY");
+
+                    b.Property<string>("ChromaDocumentId")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("CHROMA_DOCUMENT_ID");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TIMESTAMP(7)")
                         .HasColumnName("CREATED_AT");
@@ -64,9 +74,22 @@ namespace Taskplanner.infrastructure.Migrations
                         .HasColumnType("TIMESTAMP(7)")
                         .HasColumnName("DEADLINE");
 
+                    b.Property<string>("Department")
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("DEPARTMENT");
+
                     b.Property<string>("Description")
                         .HasColumnType("CLOB")
                         .HasColumnName("DESCRIPTION");
+
+                    b.Property<DateTime?>("FollowUpDate")
+                        .HasColumnType("TIMESTAMP(7)")
+                        .HasColumnName("FOLLOW_UP_DATE");
+
+                    b.Property<bool>("IsAiGenerated")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("IS_AI_GENERATED");
 
                     b.Property<bool>("IsOtherAssignee")
                         .HasColumnType("NUMBER(1)")
@@ -77,6 +100,10 @@ namespace Taskplanner.infrastructure.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("NVARCHAR2(20)")
                         .HasColumnName("PRIORITY");
+
+                    b.Property<DateTime>("StartDate")
+                        .HasColumnType("TIMESTAMP(7)")
+                        .HasColumnName("START_DATE");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -148,6 +175,59 @@ namespace Taskplanner.infrastructure.Migrations
                     b.ToTable("TP_TASKALERT", (string)null);
                 });
 
+            modelBuilder.Entity("Taskplanner.Core.Entities.TaskComment", b =>
+                {
+                    b.Property<Guid>("CommentId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("COMMENT_ID");
+
+                    b.Property<string>("AuthorLdapUid")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("AUTHOR_UID");
+
+                    b.Property<string>("AuthorName")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("NVARCHAR2(300)")
+                        .HasColumnName("AUTHOR_NAME");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("CLOB")
+                        .HasColumnName("CONTENT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TIMESTAMP(7)")
+                        .HasColumnName("CREATED_AT");
+
+                    b.Property<bool>("IsStatusUpdate")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("IS_STATUS_UPDATE");
+
+                    b.Property<string>("NewStatus")
+                        .HasMaxLength(50)
+                        .HasColumnType("NVARCHAR2(50)")
+                        .HasColumnName("NEW_STATUS");
+
+                    b.Property<string>("PreviousStatus")
+                        .HasMaxLength(50)
+                        .HasColumnType("NVARCHAR2(50)")
+                        .HasColumnName("PREV_STATUS");
+
+                    b.Property<Guid>("TaskId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("TASK_ID");
+
+                    b.HasKey("CommentId");
+
+                    b.HasIndex("TaskId");
+
+                    b.ToTable("TP_TASKCOMMENT", (string)null);
+                });
+
             modelBuilder.Entity("Taskplanner.Core.Entities.TaskDelegation", b =>
                 {
                     b.Property<Guid>("DelegationId")
@@ -210,10 +290,102 @@ namespace Taskplanner.infrastructure.Migrations
                     b.ToTable("TP_TASKDELEGATION", (string)null);
                 });
 
+            modelBuilder.Entity("Taskplanner.Core.Entities.TaskWatcher", b =>
+                {
+                    b.Property<Guid>("WatcherId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("WATCHER_ID");
+
+                    b.Property<DateTime>("AddedAt")
+                        .HasColumnType("TIMESTAMP(7)")
+                        .HasColumnName("ADDED_AT");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("NVARCHAR2(300)")
+                        .HasColumnName("DISPLAY_NAME");
+
+                    b.Property<string>("LdapUid")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("LDAP_UID");
+
+                    b.Property<Guid>("TaskId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("TASK_ID");
+
+                    b.HasKey("WatcherId");
+
+                    b.HasIndex("TaskId", "LdapUid")
+                        .IsUnique();
+
+                    b.ToTable("TP_TASKWATCHER", (string)null);
+                });
+
+            modelBuilder.Entity("Taskplanner.Core.Entities.UserChromaCollection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<string>("CollectionId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("COLLECTION_ID");
+
+                    b.Property<string>("CollectionName")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("NVARCHAR2(300)")
+                        .HasColumnName("COLLECTION_NAME");
+
+                    b.Property<DateTime?>("LastSyncedAt")
+                        .HasColumnType("TIMESTAMP(7)")
+                        .HasColumnName("LAST_SYNCED_AT");
+
+                    b.Property<string>("LdapUid")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("LDAP_UID");
+
+                    b.Property<DateTime>("RegisteredAt")
+                        .HasColumnType("TIMESTAMP(7)")
+                        .HasColumnName("REGISTERED_AT");
+
+                    b.Property<string>("UserEmailHash")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("USER_EMAIL_HASH");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LdapUid")
+                        .IsUnique();
+
+                    b.ToTable("TP_USERCHROMACOLLECTIONS", (string)null);
+                });
+
             modelBuilder.Entity("Taskplanner.Core.Entities.TaskAlert", b =>
                 {
                     b.HasOne("Taskplanner.Core.Entities.PlannerTask", "Task")
                         .WithMany("Alerts")
+                        .HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Task");
+                });
+
+            modelBuilder.Entity("Taskplanner.Core.Entities.TaskComment", b =>
+                {
+                    b.HasOne("Taskplanner.Core.Entities.PlannerTask", "Task")
+                        .WithMany("Comments")
                         .HasForeignKey("TaskId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -232,11 +404,26 @@ namespace Taskplanner.infrastructure.Migrations
                     b.Navigation("Task");
                 });
 
+            modelBuilder.Entity("Taskplanner.Core.Entities.TaskWatcher", b =>
+                {
+                    b.HasOne("Taskplanner.Core.Entities.PlannerTask", "Task")
+                        .WithMany("Watchers")
+                        .HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Task");
+                });
+
             modelBuilder.Entity("Taskplanner.Core.Entities.PlannerTask", b =>
                 {
                     b.Navigation("Alerts");
 
+                    b.Navigation("Comments");
+
                     b.Navigation("Delegations");
+
+                    b.Navigation("Watchers");
                 });
 #pragma warning restore 612, 618
         }

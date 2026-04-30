@@ -1,315 +1,479 @@
-﻿import React, { useEffect,useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+﻿import React, { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-  PieChart, Pie, Cell, LineChart, Line, Legend, AreaChart, Area
-} from 'recharts';
-import { DashboardStats, LdapUser } from '../../types';
-import { getDashboardStats, getUsers } from '../../services/api';
+    ResponsiveContainer,
+    BarChart,
+    Bar,
+    PieChart,
+    Pie,
+    Cell,
+    XAxis,
+    YAxis,
+    Tooltip,
+    CartesianGrid,
+    AreaChart,
+    Area,
+    Legend,
+    RadarChart,
+    PolarGrid,
+    PolarAngleAxis,
+    PolarRadiusAxis,
+    Radar
+} from "recharts";
 
-const PRIORITY_COLORS: Record<string, string> = {
-  Low: '#94a3b8', Medium: '#f59e0b', High: '#ef4444', Critical: '#8b5cf6'
+import { getDashboardStats, getUsers, getTasks } from "../../services/api";
+import type { DashboardStats, LdapUser } from "../../types";
+
+const priorityColors: Record<string, string> = {
+    Low: "#94a3b8",
+    Medium: "#f59e0b",
+    High: "#ef4444",
+    Critical: "#8b5cf6",
 };
-const STATUS_COLORS: Record<string, string> = {
-  Pending: '#94a3b8', InProgress: '#3b82f6', Delegated: '#f97316',
-  Completed: '#22c55e', Overdue: '#ef4444', Cancelled: '#e2e8f0'
+
+const statusColors: Record<string, string> = {
+    Pending: "#cbd5e1",
+    InProgress: "#3b82f6",
+    Delegated: "#f97316",
+    Completed: "#22c55e",
+    Overdue: "#ef4444",
+    Cancelled: "#94a3b8",
 };
+
+const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8', '#ec4899', '#14b8a6'];
 
 const Dashboard: React.FC = () => {
-  const navigate = useNavigate();
-  const wrapperRef = useRef<HTMLDivElement>(null);
-  const [stats, setStats] = useState<DashboardStats | null>(null);
-  const [users, setUsers] = useState<LdapUser[]>([]);
-  const [filterUid, setFilterUid] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [searchText, setSearchText] = useState('');
-  const [showList, setShowList] = useState(false);
-  const [isSelected, setIsSelected] = useState(false);
+    const navigate = useNavigate();
 
-  useEffect(() => {
-    getUsers().then(setUsers).catch(() => {});
-  }, []);
+    const [stats, setStats] = useState<DashboardStats | null>(null);
+    const [users, setUsers] = useState<LdapUser[]>([]);
+    const [filterUid, setFilterUid] = useState("");
+    const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    setLoading(true);
-    getDashboardStats(filterUid || undefined)
-      .then(setStats)
-      .finally(() => setLoading(false));
-  }, [filterUid]);
+    const [selectedCard, setSelectedCard] = useState<string | null>(null);
+    const [taskRows, setTaskRows] = useState<any[]>([]);
+    const [taskLoading, setTaskLoading] = useState(false);
 
-  useEffect(() => {
-  if (isSelected) return;
+    const [showCompletedDueWeek, setShowCompletedDueWeek] = useState(false);
+    const [searchUser, setSearchUser] = useState("");
+    const [showDropdown, setShowDropdown] = useState(false);
 
-  if (!searchText.trim()) {
-    setUsers([]);
-    setShowList(false);
-    return;
-  }
+    useEffect(() => {
+        getUsers().then(setUsers).catch(() => { });
+    }, []);
 
-  const timer = setTimeout(() => {
-    getUsers(searchText)
-      .then((data) => {
-        setUsers(data);
-        setShowList(true);
-      })
-      .catch(() => {
-        setUsers([]);
-        setShowList(false);
-      });
-  }, 300);
+    useEffect(() => {
+        setLoading(true);
+        getDashboardStats(filterUid || undefined)
+            .then(setStats)
+            .finally(() => setLoading(false));
+    }, [filterUid]);
 
-  return () => clearTimeout(timer);
-}, [searchText, isSelected]);
+    useEffect(() => {
+        if (!searchUser.trim()) return;
 
-useEffect(() => {
-    const handleClick = (e: MouseEvent) => {
-      if (!wrapperRef.current?.contains(e.target as Node)) {
-        setShowList(false);
-      }
+        const timer = setTimeout(async () => {
+            const res = await getUsers(searchUser);
+            setUsers(res);
+        }, 300);
+
+        return () => clearTimeout(timer);
+    }, [searchUser]);
+
+    const loadCardTasks = async (type: string, includeCompletedDueWeek = false) => {
+        setSelectedCard(type);
+        setTaskLoading(true);
+
+        try {
+            const filter: any = { page: 1, pageSize: 10 };
+            if (filterUid) filter.assigneeLdapUid = filterUid;
+
+            if (type === "Pending") filter.status = "Pending";
+            if (type === "In Progress") filter.status = "InProgress";
+            if (type === "Overdue") filter.status = "Overdue";
+            if (type === "Completed") filter.status = "Completed";
+
+            if (type === "Due This Week") {
+                filter.dueThisWeek = true;
+                if (!includeCompletedDueWeek) {
+                    filter.excludeCompleted = true;
+                }
+            }
+
+            const res = await getTasks(filter);
+            let rows = res.tasks || [];
+
+            if (type === "Due This Week" && !includeCompletedDueWeek) {
+                rows = rows.filter(
+                    (x: any) => x.status !== "Completed" && x.statusLabel !== "Completed"
+                );
+            }
+            setTaskRows(rows);
+        } finally {
+            setTaskLoading(false);
+        }
     };
 
-   document.addEventListener('click', handleClick);
-return () => document.removeEventListener('click', handleClick);
-  }, []);
+    const toggleCompletedDueWeek = async () => {
+        const next = !showCompletedDueWeek;
+        setShowCompletedDueWeek(next);
+        await loadCardTasks("Due This Week", next);
+    };
 
-  const clearFilter = () => {
-  setFilterUid('');
-  setSearchText('');
-  setUsers([]);
-  setShowList(false);
-  setIsSelected(false);
-};
+    const openCard = async (type: string) => {
+        if (type === "Due This Week") {
+            setShowCompletedDueWeek(false);
+            await loadCardTasks(type, false);
+            return;
+        }
+        await loadCardTasks(type);
+    };
 
-  const filteredUsers = users.filter(u =>
-  u.displayName.toLowerCase().includes(searchText.toLowerCase())
-);
-  return (
-    <div>
-      {/* Header + filter */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
-        <div>
-          <div className="page-title">Dashboard</div>
-          <div className="page-subtitle">Overview of all tasks and workloads</div>
-        </div>
-        <div style={{ display: 'flex', gap: 10 }}>
-          <div style={{ position: 'relative', minWidth: 260 }}>
-<input
-              className="input"
-              placeholder="Search assignee..."
-              value={searchText}
-              onChange={(e) => {
-  setSearchText(e.target.value);
-  setFilterUid('');
-  setIsSelected(false);
-}}
-              onFocus={() => {
-                if (users.length > 0) setShowList(true);
-              }}
-            />
+    if (loading || !stats) {
+        return (
+            <div className="flex min-h-[60vh] items-center justify-center rounded-2xl bg-white p-10 shadow-sm">
+                <div className="text-center">
+                    <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-4 border-slate-200 border-t-blue-600" />
+                    <p className="text-sm font-medium text-slate-500">Compiling your workspace...</p>
+                </div>
+            </div>
+        );
+    }
 
-            {showList && (
-              <div
-                className="card"
-                style={{
-                  position: 'absolute',
-                  top: '105%',
-                  left: 0,
-                  right: 0,
-                  zIndex: 50,
-                  maxHeight: 240,
-                  overflowY: 'auto',
-                  padding: 8
-                }}
-              >
-                {users.length === 0 ? (
-                  <div style={{ padding: '8px 10px' }}>
-                    No users found
-                  </div>
-                ) : (
-                  users.slice(0, 20).map(u => (
-                    <div
-                      key={u.uid}
-                      onMouseDown={() => {
-  setFilterUid(u.uid);
-  setSearchText(u.displayName);
-  setShowList(false);
-  setUsers([]);
-  setIsSelected(true);
-}}
-                      style={{
-                        padding: '8px 10px',
-                        cursor: 'pointer',
-                        borderRadius: 6
-                      }}
-                    >
-                      {u.displayName}
+    return (
+        <div className="space-y-6 pb-10">
+            {/* Header Section */}
+            <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                    <div>
+                        <h1 className="text-3xl font-bold text-slate-900">Dashboard</h1>
+                        <p className="mt-1 text-sm text-slate-500">
+                            Comprehensive overview of tasks, priorities, and team performance.
+                        </p>
                     </div>
-                  ))
-                )}
-              </div>
+
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                        <div className="relative w-full sm:w-72">
+                            <input
+                                type="text"
+                                placeholder="Filter by assignee..."
+                                value={searchUser}
+                                onChange={(e) => {
+                                    setSearchUser(e.target.value);
+                                    setShowDropdown(true);
+                                }}
+                                className="w-full rounded-xl border border-slate-300 bg-slate-50 px-4 py-2.5 pr-10 text-sm outline-none transition-colors focus:border-blue-500 focus:bg-white"
+                            />
+                            <svg className="absolute right-3 top-3.5 h-4 w-4 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-4.35-4.35M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15Z" />
+                            </svg>
+
+                            {showDropdown && searchUser && (
+                                <div className="absolute z-50 mt-2 max-h-64 w-full overflow-auto rounded-xl border border-slate-200 bg-white shadow-xl">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setFilterUid("");
+                                            setSearchUser("");
+                                            setShowDropdown(false);
+                                        }}
+                                        className="block w-full border-b px-4 py-3 text-left text-sm font-medium text-slate-700 hover:bg-slate-50"
+                                    >
+                                        All Assignees
+                                    </button>
+                                    {users.filter((u) => u.displayName.toLowerCase().includes(searchUser.toLowerCase())).map((u) => (
+                                        <button
+                                            key={u.uid}
+                                            type="button"
+                                            onClick={() => {
+                                                setFilterUid(u.uid);
+                                                setSearchUser(u.displayName);
+                                                setShowDropdown(false);
+                                            }}
+                                            className="block w-full px-4 py-3 text-left text-sm hover:bg-slate-50"
+                                        >
+                                            {u.displayName}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+
+                        <button
+                            onClick={() => navigate("/tasks/new")}
+                            className="rounded-xl bg-blue-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 hover:shadow"
+                        >
+                            + New Task
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            {/* KPI Cards */}
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+                {/* Total Tasks */}
+                <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <p className="text-sm font-medium text-slate-500">Total Tasks</p>
+                    <div className="mt-4 text-3xl font-bold text-slate-900">{stats.totalTasks || 0}</div>
+                    <p className="mt-2 text-xs text-slate-400">All time records</p>
+                </div>
+
+                {/* Clickable Cards */}
+                <KpiCard
+                    title="Pending"
+                    value={stats.totalPending}
+                    color="slate"
+                    onClick={() => openCard("Pending")}
+                />
+                <KpiCard
+                    title="In Progress"
+                    value={stats.inProgress || 0}
+                    color="blue"
+                    onClick={() => openCard("In Progress")}
+                />
+                <KpiCard
+                    title="Due This Week"
+                    value={stats.dueThisWeek}
+                    color="amber"
+                    onClick={() => openCard("Due This Week")}
+                />
+                <KpiCard
+                    title="Completed"
+                    value={stats.completedThisMonth}
+                    color="green"
+                    onClick={() => openCard("Completed")}
+                />
+                <KpiCard
+                    title="Overdue"
+                    value={stats.totalOverdue}
+                    color="red"
+                    onClick={() => openCard("Overdue")}
+                />
+            </div>
+
+            {/* Expanded Table Section */}
+            {selectedCard && (
+                <div className="animate-in fade-in slide-in-from-top-4 rounded-3xl border border-slate-200 bg-white shadow-sm overflow-hidden duration-300">
+                    <div className="border-b border-slate-100 px-6 py-5 flex flex-col gap-3 md:flex-row md:items-center md:justify-between bg-slate-50/50">
+                        <div>
+                            <h2 className="text-xl font-bold text-slate-900">{selectedCard} Tasks</h2>
+                            <p className="text-sm text-slate-500">Viewing detailed breakdown</p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            {selectedCard === "Due This Week" && (
+                                <button
+                                    onClick={toggleCompletedDueWeek}
+                                    className="rounded-xl bg-white border border-slate-200 shadow-sm px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                                >
+                                    {showCompletedDueWeek ? "Hide Completed" : "Show Completed"}
+                                </button>
+                            )}
+                            <button
+                                onClick={() => setSelectedCard(null)}
+                                className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+                            >
+                                Close View
+                            </button>
+                        </div>
+                    </div>
+
+                    {taskLoading ? (
+                        <div className="p-16 text-center text-slate-500 animate-pulse">Loading tasks...</div>
+                    ) : taskRows.length === 0 ? (
+                        <div className="p-16 text-center text-slate-500">No tasks found for this category.</div>
+                    ) : (
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-sm text-left">
+                                <thead className="bg-white text-slate-500 border-b border-slate-100">
+                                    <tr>
+                                        <th className="px-6 py-4 font-semibold">Task</th>
+                                        <th className="px-6 py-4 font-semibold">Priority</th>
+                                        <th className="px-6 py-4 font-semibold">Assignee</th>
+                                        <th className="px-6 py-4 font-semibold">Deadline</th>
+                                        <th className="px-6 py-4 font-semibold">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    {taskRows.map((task) => (
+                                        <tr
+                                            key={task.taskId}
+                                            onClick={() => navigate(`/tasks/${task.taskId}`)}
+                                            className="cursor-pointer bg-white hover:bg-slate-50 transition-colors"
+                                        >
+                                            <td className="px-6 py-4 font-medium text-slate-900">{task.title}</td>
+                                            <td className="px-6 py-4">
+                                                <span className="inline-flex items-center rounded-full px-2 py-1 text-xs font-medium ring-1 ring-inset" style={{ color: priorityColors[task.priorityLabel] || '#64748b', ringColor: priorityColors[task.priorityLabel] + '40', backgroundColor: priorityColors[task.priorityLabel] + '10' }}>
+                                                    {task.priorityLabel}
+                                                </span>
+                                            </td>
+                                            <td className="px-6 py-4 text-slate-600">{task.displayAssigneeName}</td>
+                                            <td className="px-6 py-4 text-slate-600">{task.deadlineLabel || task.deadline}</td>
+                                            <td className="px-6 py-4">
+                                                <span className="inline-flex items-center rounded-full px-2 py-1 text-xs font-medium ring-1 ring-inset" style={{ color: statusColors[task.statusLabel] || '#64748b', ringColor: statusColors[task.statusLabel] + '40', backgroundColor: statusColors[task.statusLabel] + '10' }}>
+                                                    {task.statusLabel}
+                                                </span>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </div>
             )}
-          </div>
 
-          {filterUid && (
-            <button
-              className="btn btn-sm"
-              onClick={clearFilter}
-            >
-              Clear
-            </button>
-          )}
-          <button className="btn btn-primary btn-sm" onClick={() => navigate('/tasks/new')}>
-            + New Task
-          </button>
+            {/* Middle Row Charts */}
+            <div className="grid gap-6 lg:grid-cols-3">
+                {/* Status Breakdown */}
+                <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+                    <h3 className="mb-2 text-base font-bold text-slate-900">Task Status</h3>
+                    <p className="mb-6 text-xs text-slate-500">Distribution across all statuses</p>
+                    <ResponsiveContainer width="100%" height={260}>
+                        <PieChart>
+                            <Pie data={stats.byStatus} dataKey="count" nameKey="status" cx="50%" cy="50%" innerRadius={60} outerRadius={85} paddingAngle={2}>
+                                {stats.byStatus.map((item, i) => (
+                                    <Cell key={i} fill={statusColors[item.status] || COLORS[i % COLORS.length]} />
+                                ))}
+                            </Pie>
+                            <Tooltip contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
+                            <Legend verticalAlign="bottom" height={36} iconType="circle" />
+                        </PieChart>
+                    </ResponsiveContainer>
+                </div>
+
+                {/* Priority Breakdown */}
+                <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+                    <h3 className="mb-2 text-base font-bold text-slate-900">Priority Levels</h3>
+                    <p className="mb-6 text-xs text-slate-500">Tasks categorized by urgency</p>
+                    <ResponsiveContainer width="100%" height={260}>
+                        <BarChart data={stats.byPriority} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                            <XAxis dataKey="priority" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748b' }} dy={10} />
+                            <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748b' }} />
+                            <Tooltip cursor={{ fill: '#f8fafc' }} contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
+                            <Bar dataKey="count" radius={[6, 6, 0, 0]} barSize={40}>
+                                {stats.byPriority.map((item, i) => (
+                                    <Cell key={i} fill={priorityColors[item.priority] || '#3b82f6'} />
+                                ))}
+                            </Bar>
+                        </BarChart>
+                    </ResponsiveContainer>
+                </div>
+
+                {/* Department Distribution (Requires updated backend DTO, falls back gracefully) */}
+                <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+                    <h3 className="mb-2 text-base font-bold text-slate-900">By Department</h3>
+                    <p className="mb-6 text-xs text-slate-500">Workload across business units</p>
+                    {stats.byDepartment && stats.byDepartment.length > 0 ? (
+                        <ResponsiveContainer width="100%" height={260}>
+                            <RadarChart cx="50%" cy="50%" outerRadius="70%" data={stats.byDepartment}>
+                                <PolarGrid stroke="#e2e8f0" />
+                                <PolarAngleAxis dataKey="department" tick={{ fill: '#64748b', fontSize: 11 }} />
+                                <PolarRadiusAxis angle={30} domain={[0, 'auto']} tick={false} axisLine={false} />
+                                <Radar name="Tasks" dataKey="count" stroke="#8b5cf6" fill="#8b5cf6" fillOpacity={0.4} />
+                                <Tooltip contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
+                            </RadarChart>
+                        </ResponsiveContainer>
+                    ) : (
+                        <div className="flex h-[260px] items-center justify-center text-sm text-slate-400">
+                            No department data available
+                        </div>
+                    )}
+                </div>
+            </div>
+
+            {/* Bottom Row: Trends & Upcoming */}
+            <div className="grid gap-6 lg:grid-cols-3">
+                <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-2">
+                    <div className="mb-6 flex items-center justify-between">
+                        <div>
+                            <h3 className="text-base font-bold text-slate-900">Performance Trend</h3>
+                            <p className="text-xs text-slate-500">Created vs Completed tasks over the last weeks</p>
+                        </div>
+                    </div>
+                    <ResponsiveContainer width="100%" height={300}>
+                        <AreaChart data={stats.weeklyCompletion} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                            <defs>
+                                <linearGradient id="colorCreated" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3} />
+                                    <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
+                                </linearGradient>
+                                <linearGradient id="colorCompleted" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="5%" stopColor="#22c55e" stopOpacity={0.3} />
+                                    <stop offset="95%" stopColor="#22c55e" stopOpacity={0} />
+                                </linearGradient>
+                            </defs>
+                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                            <XAxis dataKey="week" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748b' }} dy={10} />
+                            <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748b' }} />
+                            <Tooltip contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
+                            <Legend verticalAlign="top" height={36} iconType="circle" wrapperStyle={{ fontSize: '12px' }} />
+                            <Area type="monotone" name="New Tasks" dataKey="created" stroke="#3b82f6" strokeWidth={3} fillOpacity={1} fill="url(#colorCreated)" />
+                            <Area type="monotone" name="Completed" dataKey="completed" stroke="#22c55e" strokeWidth={3} fillOpacity={1} fill="url(#colorCompleted)" />
+                        </AreaChart>
+                    </ResponsiveContainer>
+                </div>
+
+                <div className="flex flex-col gap-4">
+                    {/* Additional stats & Upcoming */}
+                    <div className="flex-1 rounded-3xl border border-slate-200 bg-gradient-to-br from-slate-900 to-slate-800 p-6 text-white shadow-sm">
+                        <h3 className="text-sm font-medium text-slate-300">Due Next Week</h3>
+                        <div className="mt-2 text-4xl font-bold">{stats.dueNextWeek}</div>
+                        <p className="mt-2 text-xs text-slate-400">Tasks requiring attention soon</p>
+                    </div>
+
+                    <div className="flex-1 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+                        <h3 className="mb-4 text-base font-bold text-slate-900">Task Categories</h3>
+                        {stats.byCategory && stats.byCategory.length > 0 ? (
+                            <div className="space-y-4">
+                                {stats.byCategory.slice(0, 4).map((cat: any, idx: number) => (
+                                    <div key={idx}>
+                                        <div className="mb-1 flex justify-between text-sm">
+                                            <span className="font-medium text-slate-700">{cat.category}</span>
+                                            <span className="text-slate-500">{cat.count}</span>
+                                        </div>
+                                        <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                                            <div
+                                                className="h-full rounded-full"
+                                                style={{ width: `${(cat.count / stats.totalTasks) * 100}%`, backgroundColor: COLORS[idx % COLORS.length] }}
+                                            />
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        ) : (
+                            <p className="text-sm text-slate-400">No category data available.</p>
+                        )}
+                    </div>
+                </div>
+            </div>
         </div>
-      </div>
-
-      {loading || !stats ? (
-        <div style={{ color: 'var(--text3)', padding: 40 }}>Loading dashboard...</div>
-      ) : (
-        <>
-          {/* KPI cards */}
-          <div className="stat-grid" style={{ marginBottom: 24 }}>
-            <KpiCard label="Total Pending" value={stats.totalPending} sub="active tasks" color="var(--primary)" icon="⏳" />
-            <KpiCard label="Overdue" value={stats.totalOverdue} sub="need attention" color="var(--danger)" icon="⚠️" />
-            <KpiCard label="Due This Week" value={stats.dueThisWeek} sub="upcoming" color="var(--warning)" icon="📅" />
-            <KpiCard label="Completed" value={stats.completedThisMonth} sub="this month" color="var(--success)" icon="✅" />
-          </div>
-
-          {/* Charts row 1 */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, marginBottom: 20 }}>
-            {/* Tasks by Priority bar chart */}
-            <div className="card" style={{ padding: 24 }}>
-              <h3 style={{ fontSize: 14, fontWeight: 600, color: 'var(--text2)', marginBottom: 20 }}>Tasks by Priority</h3>
-              <ResponsiveContainer width="100%" height={220}>
-                <BarChart data={stats.byPriority} barCategoryGap="35%">
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                  <XAxis dataKey="priority" tick={{ fontSize: 12, fill: 'var(--text3)' }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fontSize: 12, fill: 'var(--text3)' }} axisLine={false} tickLine={false} />
-                  <Tooltip contentStyle={{ border: '1px solid var(--border)', borderRadius: 8, fontSize: 13 }} />
-                  <Bar dataKey="count" radius={[4, 4, 0, 0]}>
-                    {stats.byPriority.map((entry, i) => (
-                      <Cell key={i} fill={PRIORITY_COLORS[entry.priority] || '#94a3b8'} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-
-            {/* Status donut */}
-            <div className="card" style={{ padding: 24 }}>
-              <h3 style={{ fontSize: 14, fontWeight: 600, color: 'var(--text2)', marginBottom: 20 }}>Status Breakdown</h3>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
-                <ResponsiveContainer width="50%" height={180}>
-                  <PieChart>
-                    <Pie data={stats.byStatus} dataKey="count" nameKey="status"
-                      cx="50%" cy="50%" innerRadius={45} outerRadius={75} paddingAngle={3}>
-                      {stats.byStatus.map((entry, i) => (
-                        <Cell key={i} fill={STATUS_COLORS[entry.status] || '#94a3b8'} />
-                      ))}
-                    </Pie>
-                    <Tooltip contentStyle={{ border: '1px solid var(--border)', borderRadius: 8, fontSize: 13 }} />
-                  </PieChart>
-                </ResponsiveContainer>
-                <div style={{ flex: 1 }}>
-                  {stats.byStatus.map((s, i) => (
-                    <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                      <div style={{ width: 10, height: 10, borderRadius: '50%', background: STATUS_COLORS[s.status] || '#94a3b8', flexShrink: 0 }} />
-                      <span style={{ fontSize: 12, color: 'var(--text3)', flex: 1 }}>{s.status}</span>
-                      <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)', fontFamily: 'DM Mono, monospace' }}>{s.count}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Charts row 2 */}
-          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 20, marginBottom: 20 }}>
-            {/* Weekly trend area chart */}
-            <div className="card" style={{ padding: 24 }}>
-              <h3 style={{ fontSize: 14, fontWeight: 600, color: 'var(--text2)', marginBottom: 20 }}>Weekly Task Trend (8 weeks)</h3>
-              <ResponsiveContainer width="100%" height={220}>
-                <AreaChart data={stats.weeklyCompletion}>
-                  <defs>
-                    <linearGradient id="colorCreated" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.15}/>
-                      <stop offset="95%" stopColor="#3b82f6" stopOpacity={0}/>
-                    </linearGradient>
-                    <linearGradient id="colorCompleted" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#22c55e" stopOpacity={0.15}/>
-                      <stop offset="95%" stopColor="#22c55e" stopOpacity={0}/>
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                  <XAxis dataKey="week" tick={{ fontSize: 11, fill: 'var(--text4)' }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fontSize: 11, fill: 'var(--text4)' }} axisLine={false} tickLine={false} />
-                  <Tooltip contentStyle={{ border: '1px solid var(--border)', borderRadius: 8, fontSize: 12 }} />
-                  <Legend wrapperStyle={{ fontSize: 12 }} />
-                  <Area type="monotone" dataKey="created" stroke="#3b82f6" fill="url(#colorCreated)" strokeWidth={2} name="Created" />
-                  <Area type="monotone" dataKey="completed" stroke="#22c55e" fill="url(#colorCompleted)" strokeWidth={2} name="Completed" />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-
-            {/* Assignee workload */}
-            <div className="card" style={{ padding: 24 }}>
-              <h3 style={{ fontSize: 14, fontWeight: 600, color: 'var(--text2)', marginBottom: 20 }}>Top Assignee Workload</h3>
-              {stats.assigneeWorkload.length === 0 ? (
-                <div style={{ color: 'var(--text4)', fontSize: 13, padding: '20px 0' }}>No data available</div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  {stats.assigneeWorkload.slice(0, 6).map((a, i) => (
-                    <div key={i}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                        <span style={{ fontSize: 12, color: 'var(--text2)', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '65%' }}>
-                          {a.assigneeName}
-                        </span>
-                        <span style={{ fontSize: 12, color: 'var(--text4)' }}>
-                          {a.pendingTasks} pending {a.overdueTasks > 0 && <span style={{ color: 'var(--danger)' }}>· {a.overdueTasks} overdue</span>}
-                        </span>
-                      </div>
-                      <div style={{ height: 6, background: 'var(--surface2)', borderRadius: 3, overflow: 'hidden' }}>
-                        <div style={{
-                          height: '100%', borderRadius: 3,
-                          width: `${Math.min(100, (a.pendingTasks / (stats.assigneeWorkload[0]?.pendingTasks || 1)) * 100)}%`,
-                          background: a.overdueTasks > 0 ? 'var(--danger)' : 'var(--primary)',
-                          transition: 'width .4s ease'
-                        }} />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Next week preview */}
-          <div className="card" style={{ padding: 20 }}>
-            <div style={{ display: 'flex', gap: 32 }}>
-              <div>
-                <div style={{ fontSize: 12, color: 'var(--text4)', fontWeight: 500, textTransform: 'uppercase', letterSpacing: '.5px' }}>Due Next Week</div>
-                <div style={{ fontSize: 28, fontWeight: 600, color: 'var(--text)', fontFamily: 'DM Mono, monospace', marginTop: 4 }}>{stats.dueNextWeek}</div>
-              </div>
-              <div style={{ borderLeft: '1px solid var(--border)', paddingLeft: 32 }}>
-                <div style={{ fontSize: 12, color: 'var(--text4)', fontWeight: 500, textTransform: 'uppercase', letterSpacing: '.5px' }}>Total Tasks</div>
-                <div style={{ fontSize: 28, fontWeight: 600, color: 'var(--text)', fontFamily: 'DM Mono, monospace', marginTop: 4 }}>{stats.totalTasks}</div>
-              </div>
-            </div>
-          </div>
-        </>
-      )}
-    </div>
-  );
+    );
 };
 
-const KpiCard: React.FC<{ label: string; value: number; sub: string; color: string; icon: string }> = ({ label, value, sub, color, icon }) => (
-  <div className="card stat-card" style={{ position: 'relative', overflow: 'hidden' }}>
-    <div style={{ position: 'absolute', right: 16, top: 16, fontSize: 28, opacity: .15 }}>{icon}</div>
-    <div className="stat-label">{label}</div>
-    <div className="stat-value" style={{ color }}>{value}</div>
-    <div className="stat-sub">{sub}</div>
-  </div>
-);
+const KpiCard = ({ title, value, color, onClick }: any) => {
+    const styles: any = {
+        slate: "bg-slate-50 text-slate-700 hover:bg-slate-100 border-slate-200",
+        blue: "bg-blue-50 text-blue-700 hover:bg-blue-100 border-blue-100",
+        red: "bg-red-50 text-red-700 hover:bg-red-100 border-red-100",
+        amber: "bg-amber-50 text-amber-700 hover:bg-amber-100 border-amber-100",
+        green: "bg-green-50 text-green-700 hover:bg-green-100 border-green-100",
+    };
+
+    return (
+        <button
+            onClick={onClick}
+            className={`group relative flex flex-col items-start justify-between rounded-3xl border bg-white p-5 text-left shadow-sm transition-all hover:-translate-y-1 hover:shadow-md`}
+        >
+            <p className="text-sm font-medium text-slate-500">{title}</p>
+            <div className={`mt-4 inline-flex items-center justify-center rounded-2xl px-4 py-2 text-2xl font-bold transition-colors ${styles[color]}`}>
+                {value}
+            </div>
+            <div className="absolute right-5 top-5 opacity-0 transition-opacity group-hover:opacity-100">
+                <svg className="h-5 w-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
+            </div>
+        </button>
+    );
+};
 
 export default Dashboard;

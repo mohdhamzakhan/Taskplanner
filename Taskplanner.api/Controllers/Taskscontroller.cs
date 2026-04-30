@@ -48,7 +48,7 @@ public class TasksController : ControllerBase
     {
         try
         {
-            var task = await _taskService.UpdateTaskAsync(id, dto, CurrentUid);
+            var task = await _taskService.UpdateTaskAsync(id, dto, CurrentUid,CurrentUid);
             return Ok(task);
         }
         catch (KeyNotFoundException) { return NotFound(); }
@@ -83,10 +83,48 @@ public class TasksController : ControllerBase
 
     // GET /api/tasks/dashboard
     [HttpGet("dashboard")]
-    public async Task<ActionResult<DashboardStatsDto>> GetDashboardStats(
-        [FromQuery] string? assigneeLdapUid = null)
+    public async Task<ActionResult<DashboardStatsDto>> GetDashboardStats()
     {
-        var stats = await _taskService.GetDashboardStatsAsync(assigneeLdapUid);
-        return Ok(stats);
+        return Ok(
+            await _taskService.GetDashboardStatsAsync(
+                CurrentUid
+            )
+        );
+    }
+    [HttpPost("{id:guid}/watchers")]
+    public async Task<IActionResult> AddWatcher(
+    Guid id,
+    [FromBody] AddWatcherDto dto)
+    {
+        await _taskService.AddWatcherAsync(
+            id,
+            dto,
+            CurrentUid,
+            CurrentName);
+
+        return Ok();
+    }
+
+    [HttpDelete("{id:guid}/watchers/{watcherUid}")]
+    public async Task<IActionResult> RemoveWatcher(
+        Guid id,
+        string watcherUid)
+    {
+        await _taskService.RemoveWatcherAsync(
+            id,
+            watcherUid,
+            CurrentUid);
+
+        return NoContent();
+    }
+
+    [HttpGet("watching")]
+    public async Task<ActionResult<List<TaskDto>>> GetWatchingTasks()
+    {
+        var tasks =
+            await _taskService.GetWatchingTasksAsync(
+                CurrentUid);
+
+        return Ok(tasks);
     }
 }

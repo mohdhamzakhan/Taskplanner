@@ -27,7 +27,7 @@ public class JwtService
             new Claim("displayName", user.DisplayName)
         };
 
-        var expiry = DateTime.UtcNow.AddHours(
+        var expiry = DateTime.Now.AddHours(
             double.Parse(_config["Jwt:ExpiryHours"] ?? "8"));
 
         var token = new JwtSecurityToken(

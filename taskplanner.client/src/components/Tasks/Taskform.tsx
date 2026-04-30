@@ -1,180 +1,433 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { CreateTaskPayload, TaskPriority } from '../../types';
-import { createTask } from '../../services/api';
-import AssigneePicker from "../../Common/AssigneePicker";
+﻿import React, { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import type { CreateTaskPayload, TaskPriority } from "../../types";
+import { DEPARTMENTS } from "../../types";
+import { createTask, getUsers } from "../../services/api";
+import AssigneePicker from "../../Common/Assigneepicker";
 
-const PRIORITIES: { value: TaskPriority; label: string; color: string }[] = [
-  { value: 'Low', label: 'Low', color: 'var(--text3)' },
-  { value: 'Medium', label: 'Medium', color: '#b54708' },
-  { value: 'High', label: 'High', color: '#b42318' },
-  { value: 'Critical', label: 'Critical', color: '#6941c6' },
-];
+const priorities: {
+    value: TaskPriority;
+    label: string;
+    color: string;
+}[] = [
+        { value: "Low", label: "Low", color: "bg-slate-100 text-slate-700" },
+        { value: "Medium", label: "Medium", color: "bg-yellow-100 text-yellow-700" },
+        { value: "High", label: "High", color: "bg-orange-100 text-orange-700" },
+        { value: "Critical", label: "Critical", color: "bg-red-100 text-red-700" },
+    ];
+
 
 const TaskForm: React.FC = () => {
-  const navigate = useNavigate();
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+    const navigate = useNavigate();
 
-  const [form, setForm] = useState<{
-    title: string;
-    description: string;
-    deadline: string;
-    priority: TaskPriority;
-    assigneeLdapUid?: string;
-    assigneeName?: string;
-    isOtherAssignee: boolean;
-    assigneeOtherName?: string;
-  }>({
-    title: '',
-    description: '',
-    deadline: '',
-    priority: 'Medium',
-    isOtherAssignee: false,
-  });
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState("");
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!form.title.trim()) { setError('Title is required'); return; }
-    if (!form.deadline) { setError('Deadline is required'); return; }
-    if (form.isOtherAssignee && !form.assigneeOtherName?.trim()) {
-      setError('Please enter the name for "Others"'); return;
-    }
+    const [users, setUsers] = useState<{ uid: string; displayName: string }[]>(
+        []
+    );
 
-    setError('');
-    setLoading(true);
-    try {
-      const payload: CreateTaskPayload = {
-        title: form.title,
-        description: form.description || undefined,
-        deadline: new Date(form.deadline).toISOString(),
-        priority: form.priority,
-        assigneeLdapUid: form.isOtherAssignee ? undefined : form.assigneeLdapUid,
-        assigneeName: form.isOtherAssignee ? undefined : form.assigneeName,
-        isOtherAssignee: form.isOtherAssignee,
-        assigneeOtherName: form.isOtherAssignee ? form.assigneeOtherName : undefined,
-      };
-      const task = await createTask(payload);
-      navigate(`/tasks/${task.taskId}`);
-    } catch (err: any) {
-      setError(err?.response?.data?.message || 'Failed to create task');
-      console.log(err.response)
-    } finally {
-      setLoading(false);
-    }
-  };
+    const [watcherSearch, setWatcherSearch] = useState("");
+    const [watcherResults, setWatcherResults] = useState<any[]>([]);
+    const [watcherLoading, setWatcherLoading] = useState(false);
 
-  return (
-    <div style={{ maxWidth: 680, margin: '0 auto' }}>
-      <div className="card" style={{ padding: 32 }}>
-        <h2 style={{ fontSize: 18, fontWeight: 600, marginBottom: 24 }}>Create New Task</h2>
+    const [form, setForm] = useState({
+        title: "",
+        description: "",
+        startDate: "",
+        followUpDate: "",
+        deadline: "",
+        priority: "Medium" as TaskPriority,
+        department: "",
+        category: "",
+        assigneeLdapUid: "",
+        assigneeName: "",
+        isOtherAssignee: false,
+        assigneeOtherName: "",
+        watcherUids: [] as string[],
+    });
 
-        <form onSubmit={handleSubmit}>
-          {/* Title */}
-          <div style={{ marginBottom: 20 }}>
-            <label className="label">Task Title <span style={{ color: 'var(--danger)' }}>*</span></label>
-            <input
-              className="input"
-              placeholder="Enter a clear, descriptive task title"
-              value={form.title}
-              onChange={e => setForm(f => ({ ...f, title: e.target.value }))}
-              required
-            />
-          </div>
+    useEffect(() => {
+        getUsers().then(setUsers).catch(() => { });
+        setForm((p) => ({
+            ...p,
+            startDate: toLocalDate(new Date()),
+        }));
+    }, []);
 
-          {/* Description */}
-          <div style={{ marginBottom: 20 }}>
-            <label className="label">Description</label>
-            <textarea
-              className="textarea"
-              placeholder="Provide details, context, or acceptance criteria..."
-              value={form.description}
-              onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
-              rows={4}
-            />
-          </div>
+    useEffect(() => {
+        const timer = setTimeout(async () => {
+            if (!watcherSearch.trim()) {
+                setWatcherResults([]);
+                return;
+            }
 
-          {/* Priority + Deadline row */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 20 }}>
-            <div>
-              <label className="label">Priority <span style={{ color: 'var(--danger)' }}>*</span></label>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                {PRIORITIES.map(p => (
-                  <button
-                    key={p.value}
-                    type="button"
-                    onClick={() => setForm(f => ({ ...f, priority: p.value }))}
-                    style={{
-                      padding: '7px 14px',
-                      borderRadius: 20,
-                      border: '1.5px solid',
-                      borderColor: form.priority === p.value ? p.color : 'var(--border2)',
-                      background: form.priority === p.value ? p.color + '15' : 'white',
-                      color: form.priority === p.value ? p.color : 'var(--text3)',
-                      fontSize: 13,
-                      fontWeight: 500,
-                      cursor: 'pointer',
-                      transition: 'all .15s',
-                      fontFamily: 'DM Sans, sans-serif',
-                    }}
-                  >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
+            setWatcherLoading(true);
+
+            try {
+                const res = await getUsers(watcherSearch);
+                setWatcherResults(res || []);
+            } finally {
+                setWatcherLoading(false);
+            }
+        }, 300);
+
+        return () => clearTimeout(timer);
+    }, [watcherSearch]);
+
+    const toLocalDate = (date: Date) => {
+        const off = date.getTimezoneOffset() * 60000;
+        return new Date(date.getTime() - off).toISOString().slice(0, 16);
+    };
+
+    const setF = (patch: Partial<typeof form>) =>
+        setForm((prev) => ({ ...prev, ...patch }));
+
+    const filteredUsers = users.filter(
+        (u) =>
+            u.displayName.toLowerCase().includes(watcherSearch.toLowerCase()) &&
+            !form.watcherUids.includes(u.uid)
+    );
+
+    const submit = async (e: React.FormEvent) => {
+        e.preventDefault();
+
+        if (!form.title.trim()) return setError("Task title is required");
+        if (!form.deadline) return setError("Deadline is required");
+
+        setError("");
+        setLoading(true);
+
+        try {
+            const payload: CreateTaskPayload = {
+                title: form.title,
+                description: form.description || undefined,
+                startDate: new Date(form.startDate).toISOString(),
+                followUpDate: form.followUpDate
+                    ? new Date(form.followUpDate).toISOString()
+                    : undefined,
+                deadline: new Date(form.deadline).toISOString(),
+                priority: form.priority,
+                department: form.department || undefined,
+                category: form.category || undefined,
+                assigneeLdapUid: form.isOtherAssignee
+                    ? undefined
+                    : form.assigneeLdapUid || undefined,
+                assigneeName: form.isOtherAssignee
+                    ? undefined
+                    : form.assigneeName || undefined,
+                isOtherAssignee: form.isOtherAssignee,
+                assigneeOtherName: form.isOtherAssignee
+                    ? form.assigneeOtherName
+                    : undefined,
+                watcherUids: form.watcherUids,
+            };
+
+            const res = await createTask(payload);
+            navigate(`/tasks/${res.taskId}`);
+        } catch (err: any) {
+            setError(err?.response?.data?.message || "Failed to create task");
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    return (
+        <div className="min-h-screen bg-slate-50 py-8 px-4">
+            <div className="max-w-5xl mx-auto">
+                {/* Header */}
+                <div className="mb-8">
+                    <h1 className="text-3xl font-bold text-slate-900">Create New Task</h1>
+                    <p className="text-slate-500 mt-2">
+                        Create, assign and monitor work efficiently.
+                    </p>
+                </div>
+
+                <form onSubmit={submit} className="space-y-6">
+                    {/* Basic */}
+                    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                        <h2 className="text-lg font-semibold text-slate-800 mb-5">
+                            Basic Information
+                        </h2>
+
+                        <div className="space-y-5">
+                            <div>
+                                <label className="block text-sm font-medium text-slate-700 mb-2">
+                                    Task Title *
+                                </label>
+                                <input
+                                    value={form.title}
+                                    onChange={(e) => setF({ title: e.target.value })}
+                                    placeholder="Review monthly report..."
+                                    className="w-full border border-slate-300 rounded-xl px-4 py-3 focus:ring-2 focus:ring-blue-500 outline-none"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-sm font-medium text-slate-700 mb-2">
+                                    Description
+                                </label>
+                                <textarea
+                                    rows={4}
+                                    value={form.description}
+                                    onChange={(e) => setF({ description: e.target.value })}
+                                    className="w-full border border-slate-300 rounded-xl px-4 py-3 focus:ring-2 focus:ring-blue-500 outline-none"
+                                />
+                            </div>
+
+                            <div className="grid md:grid-cols-2 gap-5">
+                                <div>
+                                    <label className="block text-sm font-medium text-slate-700 mb-2">
+                                        Department
+                                    </label>
+
+                                    <select
+                                        value={form.department}
+                                        onChange={(e) => setF({ department: e.target.value })}
+                                        className="w-full border border-slate-300 rounded-xl px-4 py-3"
+                                    >
+                                        <option value="">Select Department</option>
+
+                                        {DEPARTMENTS.map((d) => (
+                                            <option key={d} value={d}>
+                                                {d}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label className="block text-sm font-medium text-slate-700 mb-2">
+                                        Category
+                                    </label>
+                                    <input
+                                        value={form.category}
+                                        onChange={(e) => setF({ category: e.target.value })}
+                                        placeholder="Finance / HR / Audit"
+                                        className="w-full border border-slate-300 rounded-xl px-4 py-3"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Dates */}
+                    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                        <h2 className="text-lg font-semibold text-slate-800 mb-5">
+                            Schedule
+                        </h2>
+
+                        <div className="grid md:grid-cols-3 gap-5">
+                            <div>
+                                <label className="block text-sm mb-2 font-medium">
+                                    Start Date
+                                </label>
+                                <input
+                                    type="datetime-local"
+                                    value={form.startDate}
+                                    onChange={(e) => setF({ startDate: e.target.value })}
+                                    className="w-full border border-slate-300 rounded-xl px-4 py-3"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-sm mb-2 font-medium">
+                                    Follow Up
+                                </label>
+                                <input
+                                    type="datetime-local"
+                                    value={form.followUpDate}
+                                    onChange={(e) => setF({ followUpDate: e.target.value })}
+                                    className="w-full border border-slate-300 rounded-xl px-4 py-3"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-sm mb-2 font-medium">
+                                    Deadline *
+                                </label>
+                                <input
+                                    type="datetime-local"
+                                    value={form.deadline}
+                                    onChange={(e) => setF({ deadline: e.target.value })}
+                                    className="w-full border border-slate-300 rounded-xl px-4 py-3"
+                                />
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Priority */}
+                    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                        <h2 className="text-lg font-semibold text-slate-800 mb-5">
+                            Priority
+                        </h2>
+
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                            {priorities.map((p) => (
+                                <button
+                                    key={p.value}
+                                    type="button"
+                                    onClick={() => setF({ priority: p.value })}
+                                    className={`rounded-xl px-4 py-3 font-medium border transition ${form.priority === p.value
+                                            ? `${p.color} border-transparent ring-2 ring-offset-1 ring-blue-500`
+                                            : "border-slate-300 bg-white hover:bg-slate-50"
+                                        }`}
+                                >
+                                    {p.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    {/* People */}
+                    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                        <h2 className="text-lg font-semibold text-slate-800 mb-5">
+                            People
+                        </h2>
+
+                        <div className="space-y-6">
+                            <div>
+                                <label className="block text-sm font-medium mb-2">
+                                    Assign To
+                                </label>
+
+                                <AssigneePicker
+                                    selectedUid={form.assigneeLdapUid}
+                                    selectedName={form.assigneeName}
+                                    isOther={form.isOtherAssignee}
+                                    otherName={form.assigneeOtherName}
+                                    onChange={(d) =>
+                                        setF({
+                                            assigneeLdapUid: d.uid || "",
+                                            assigneeName: d.name || "",
+                                            isOtherAssignee: d.isOther,
+                                            assigneeOtherName: d.otherName || "",
+                                        })
+                                    }
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-sm font-medium mb-2">
+                                    Watchers / CC
+                                </label>
+
+                                <input
+                                    value={watcherSearch}
+                                    onChange={(e) => setWatcherSearch(e.target.value)}
+                                    placeholder="Search users..."
+                                    className="w-full border border-slate-300 rounded-xl px-4 py-3"
+                                />
+                                {watcherSearch && (
+                                    <div className="mt-2 max-h-60 overflow-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+                                        {watcherLoading ? (
+                                            <div className="px-4 py-3 text-sm text-slate-500">
+                                                Searching...
+                                            </div>
+                                        ) : watcherResults.length === 0 ? (
+                                            <div className="px-4 py-3 text-sm text-slate-500">
+                                                No users found
+                                            </div>
+                                        ) : (
+                                            watcherResults.map((u) => (
+                                                <button
+                                                    key={u.uid}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setF({
+                                                            watcherUids: [...form.watcherUids, u.uid],
+                                                        });
+                                                        setWatcherSearch("");
+                                                    }}
+                                                    className="block w-full px-4 py-3 text-left hover:bg-slate-50"
+                                                >
+                                                    {u.displayName}
+                                                </button>
+                                            ))
+                                        )}
+                                    </div>
+                                )}
+
+                                {form.watcherUids.length > 0 && (
+                                    <div className="mt-4 flex flex-wrap gap-2">
+                                        {form.watcherUids.map((uid) => {
+                                            const selected =
+                                                users.find((u) => u.uid === uid) ||
+                                                watcherResults.find((u) => u.uid === uid);
+
+                                            const name =
+                                                selected?.displayName || uid;
+
+                                            const initials = name
+                                                .split(" ")
+                                                .map((x) => x[0])
+                                                .slice(0, 2)
+                                                .join("")
+                                                .toUpperCase();
+
+                                            return (
+                                                <div
+                                                    key={uid}
+                                                    className="inline-flex items-center gap-2 rounded-full bg-blue-100 px-3 py-1.5 text-sm font-medium text-blue-700"
+                                                >
+                                                    <div className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-600 text-[10px] font-bold text-white">
+                                                        {initials}
+                                                    </div>
+
+                                                    <span>{name}</span>
+
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setF({
+                                                                watcherUids:
+                                                                    form.watcherUids.filter(
+                                                                        (x) => x !== uid
+                                                                    ),
+                                                            })
+                                                        }
+                                                        className="ml-1 flex h-5 w-5 items-center justify-center rounded-full hover:bg-blue-200"
+                                                    >
+                                                        ✕
+                                                    </button>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Error */}
+                    {error && (
+                        <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-red-700">
+                            {error}
+                        </div>
+                    )}
+
+                    {/* Actions */}
+                    <div className="flex justify-end gap-4">
+                        <button
+                            type="button"
+                            onClick={() => navigate("/tasks")}
+                            className="px-6 py-3 rounded-xl border border-slate-300 hover:bg-white"
+                        >
+                            Cancel
+                        </button>
+
+                        <button
+                            type="submit"
+                            disabled={loading}
+                            className="px-6 py-3 rounded-xl bg-blue-600 text-white font-medium hover:bg-blue-700 disabled:opacity-50"
+                        >
+                            {loading ? "Creating..." : "Create Task"}
+                        </button>
+                    </div>
+                </form>
             </div>
-
-            <div>
-              <label className="label">Deadline <span style={{ color: 'var(--danger)' }}>*</span></label>
-              <input
-                className="input"
-                type="datetime-local"
-                value={form.deadline}
-                onChange={e => setForm(f => ({ ...f, deadline: e.target.value }))}
-                min={new Date().toISOString().slice(0, 16)}
-                required
-              />
-            </div>
-          </div>
-
-          {/* Assignee */}
-          <div style={{ marginBottom: 28 }}>
-            <label className="label">Assign To</label>
-            <AssigneePicker
-              selectedUid={form.assigneeLdapUid}
-              selectedName={form.assigneeName}
-              isOther={form.isOtherAssignee}
-              otherName={form.assigneeOtherName}
-              onChange={data => setForm(f => ({
-                ...f,
-                assigneeLdapUid: data.uid,
-                assigneeName: data.name,
-                isOtherAssignee: data.isOther,
-                assigneeOtherName: data.otherName,
-              }))}
-            />
-          </div>
-
-          {/* Error */}
-          {error && (
-            <div style={{ background: 'var(--danger-bg)', color: 'var(--danger)', padding: '10px 14px', borderRadius: 'var(--radius)', fontSize: 13, marginBottom: 16 }}>
-              {error}
-            </div>
-          )}
-
-          {/* Actions */}
-          <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-            <button type="button" className="btn btn-outline" onClick={() => navigate('/tasks')}>
-              Cancel
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={loading}>
-              {loading ? 'Creating...' : 'Create Task'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
+        </div>
+    );
 };
 
 export default TaskForm;

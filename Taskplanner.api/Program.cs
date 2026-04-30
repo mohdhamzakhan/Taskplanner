@@ -1,6 +1,7 @@
 ﻿using Hangfire;
 using Hangfire.Oracle.Core;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -28,18 +29,42 @@ builder.Services.AddScoped<ILdapService, LdapService>();
 var jwtSecret = builder.Configuration["Jwt:Secret"]
     ?? throw new InvalidOperationException("Jwt:Secret not configured");
 
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(opt =>
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
     {
-        opt.TokenValidationParameters = new TokenValidationParameters
+        options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
             ValidateAudience = true,
             ValidateLifetime = true,
             ValidateIssuerSigningKey = true,
-            ValidIssuer = builder.Configuration["Jwt:Issuer"] ?? "TaskPlanner",
-            ValidAudience = builder.Configuration["Jwt:Audience"] ?? "TaskPlannerApp",
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret))
+
+            ValidIssuer = "TaskPlanner",
+            ValidAudience = "TaskPlannerApp",
+
+            IssuerSigningKey =
+                new SymmetricSecurityKey(
+                    Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Secret"]?? "YourSuperSecretKeyHereMustBe32CharactersLong!!"))
+        };
+
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken =
+                    context.Request.Query["access_token"];
+
+                var path = context.HttpContext.Request.Path;
+
+                if (!string.IsNullOrEmpty(accessToken) &&
+                    path.StartsWithSegments("/hubs/ai"))
+                {
+                    context.Token = accessToken;
+                }
+
+                return Task.CompletedTask;
+            }
         };
     });
 
@@ -50,7 +75,12 @@ builder.Services.AddScoped<ITaskRepository, TaskRepository>();
 builder.Services.AddScoped<ITaskService, TaskService>();
 builder.Services.AddScoped<IAlertService, AlertService>();
 builder.Services.AddScoped<IEmailService, EmailService>();
+builder.Services.AddScoped<IChromaService, ChromaService>();
 builder.Services.AddScoped<JwtService>();
+
+// ── HTTP Clients (ChromaDB + Ollama) ───────────────────────
+builder.Services.AddHttpClient("chroma");
+builder.Services.AddHttpClient("ollama");
 
 // ── Hangfire (Oracle storage) ──────────────────────────────
 builder.Services.AddHangfire(config => config
@@ -78,11 +108,16 @@ builder.Services.AddCors(options =>
     options.AddDefaultPolicy(policy =>
     {
         policy
-            .AllowAnyOrigin()
+            .SetIsOriginAllowed(_ => true)
             .AllowAnyHeader()
-            .AllowAnyMethod();
+            .AllowAnyMethod()
+            .AllowCredentials();
     });
 });
+
+// ── SignalR ───────────────────────────────────────────────────
+builder.Services.AddSingleton<IUserIdProvider, CustomUserIdProvider>();
+builder.Services.AddSignalR();
 
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
@@ -127,9 +162,6 @@ builder.Services.AddSwaggerGen(c =>
     });
 });
 
-// Add services to the container.
-
-builder.Services.AddControllers();
 
 // ─────────────────────────────────────────────────────────────
 var app = builder.Build();
@@ -151,6 +183,8 @@ app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseHangfireDashboard("/hangfire");
+app.MapHub<AiSuggestionHub>("/hubs/ai").RequireAuthorization();
+app.MapControllers();
 
 // ── Register Recurring Jobs ───────────────────────────────
 RecurringJob.AddOrUpdate<IAlertService>(
@@ -168,6 +202,5 @@ RecurringJob.AddOrUpdate<IAlertService>(
     svc => svc.SendOverdueAlertsAsync(),
     "0 9 * * *");  // 9:00 AM daily
 
-app.MapControllers();
 app.Run();
 

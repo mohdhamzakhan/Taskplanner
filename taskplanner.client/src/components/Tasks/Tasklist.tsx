@@ -1,347 +1,709 @@
-import React, { useEffect, useState, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { format } from 'date-fns';
-import { Task, TaskFilter, TaskListResponse, TaskPriority, TaskStatus } from '../../types';
-import { getTasks, getUsers } from '../../services/api';
-import { LdapUser } from '../../types';
+ï»¿import React, {
+    useEffect,
+    useState,
+    useCallback,
+} from "react";
+import { useNavigate } from "react-router-dom";
+import { format } from "date-fns";
 
-const priorityColors: Record<string, string> = {
-  Low: 'var(--text3)', Medium: '#b54708', High: '#b42318', Critical: '#6941c6'
+import {
+    TaskFilter,
+    TaskListResponse,
+    TaskPriority,
+    TaskStatus,
+    LdapUser,
+    DEPARTMENTS,
+} from "../../types";
+
+import {
+    getTasks,
+    getUsers,
+    getWatchingTasks,
+} from "../../services/api";
+
+const priorityColors: Record<
+    string,
+    string
+> = {
+    Low: "bg-slate-100 text-slate-700",
+    Medium:
+        "bg-yellow-100 text-yellow-700",
+    High:
+        "bg-orange-100 text-orange-700",
+    Critical:
+        "bg-red-100 text-red-700",
 };
+
+const statusColors: Record<
+    string,
+    string
+> = {
+    Pending:
+        "bg-slate-100 text-slate-700",
+    InProgress:
+        "bg-blue-100 text-blue-700",
+    Delegated:
+        "bg-purple-100 text-purple-700",
+    Completed:
+        "bg-green-100 text-green-700",
+    Overdue:
+        "bg-red-100 text-red-700",
+    Cancelled:
+        "bg-gray-100 text-gray-500",
+};
+
+const tabs = [
+    "All",
+    "Assigned",
+    "Watching",
+];
 
 const TaskList: React.FC = () => {
-  const navigate = useNavigate();
-  const [data, setData] = useState<TaskListResponse | null>(null);
-const [searchText, setSearchText] = useState('');
-const [showList, setShowList] = useState(false);
-const [users, setUsers] = useState<LdapUser[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState<TaskFilter>({ page: 1, pageSize: 20 });
+    const navigate =
+        useNavigate();
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [taskData, userList] = await Promise.all([getTasks(filter), getUsers()]);
-      setData(taskData);
-      setUsers(userList);
-    } finally {
-      setLoading(false);
-    }
-  }, [filter]);
+    const [data, setData] =
+        useState<TaskListResponse | null>(
+            null
+        );
 
-  useEffect(() => { load(); }, [load]);
+    const [users, setUsers] =
+        useState<LdapUser[]>([]);
 
-  useEffect(() => {
-  if (!searchText.trim()) {
-    setUsers([]);
-    setShowList(false);
-    return;
-  }
+    const [loading, setLoading] =
+        useState(true);
 
-  const timer = setTimeout(() => {
-    getUsers(searchText)
-      .then((data) => {
-        setUsers(data || []);
-        setShowList(true);
-      })
-      .catch(() => {
-        setUsers([]);
-        setShowList(false);
-      });
-  }, 300);
+    const [activeTab, setActiveTab] =
+        useState("All");
 
-  return () => clearTimeout(timer);
-}, [searchText]);
+    const [
+        assigneeSearch,
+        setAssigneeSearch,
+    ] = useState("");
 
-  const setF = (patch: Partial<TaskFilter>) => setFilter(f => ({ ...f, ...patch, page: 1 }));
+    const [
+        showUserDropdown,
+        setShowUserDropdown,
+    ] = useState(false);
 
-  const presetActive = (p: string) => filter.datePreset === p && !filter.deadlineFrom;
+    const [
+        searchUsers,
+        setSearchUsers,
+    ] = useState<LdapUser[]>([]);
 
-  return (
-    <div>
-      {/* KPI strip */}
-      {data && (
-        <div className="stat-grid" style={{ marginBottom: 24 }}>
-          <StatPill label="Total Pending" value={data.pendingCount} color="var(--primary)" />
-          <StatPill label="Overdue" value={data.overdueCount} color="var(--danger)" />
-          <StatPill label="Due This Week" value={data.dueThisWeekCount} color="var(--warning)" />
-          <StatPill label="Completed This Month" value={data.completedThisMonthCount} color="var(--success)" />
-        </div>
-      )}
+    const [filter, setFilter] =
+        useState<TaskFilter>({
+            page: 1,
+            pageSize: 20,
+        });
 
-      {/* Filters */}
-      <div className="card" style={{ padding: 16, marginBottom: 20 }}>
-        <div className="filter-bar">
-          {/* Search */}
-          <input className="input" placeholder="Search tasks..." value={filter.searchText || ''}
-            onChange={e => setF({ searchText: e.target.value })}
-            style={{ minWidth: 220 }} />
+    const setF = (
+        patch: Partial<TaskFilter>
+    ) =>
+        setFilter((prev) => ({
+            ...prev,
+            ...patch,
+            page: 1,
+        }));
 
-          {/* Assigned To */}
-<div style={{ position: 'relative', minWidth: 240 }}>
-  <input
-    className="input"
-    placeholder={
-      filter.assigneeLdapUid
-        ? "Selected Assignee"
-        : "All Users / Search assignee..."
-    }
-    value={searchText}
-    onChange={(e) => {
-      const value = e.target.value;
+    const loadData =
+        useCallback(async () => {
+            setLoading(true);
 
-      setSearchText(value);
+            try {
+                const userList =
+                    await getUsers();
 
-      if (!value.trim()) {
-        setF({ assigneeLdapUid: undefined });
-        setUsers([]);
-        setShowList(false);
-        return;
-      }
+                setUsers(userList);
 
-      // typing again = reopen search mode
-      setF({ assigneeLdapUid: undefined });
-      setShowList(true);
-    }}
-    onFocus={() => {
-      // show only when no user selected
-      if (!filter.assigneeLdapUid && users.length > 0) {
-        setShowList(true);
-      }
-    }}
-  />
+                if (
+                    activeTab ===
+                    "Watching"
+                ) {
+                    const rows =
+                        await getWatchingTasks();
 
-  {/* SHOW ONLY when no user selected */}
-  {showList && !filter.assigneeLdapUid && (
-    <div
-      className="card"
-      style={{
-        position: 'absolute',
-        top: '105%',
-        left: 0,
-        right: 0,
-        zIndex: 50,
-        maxHeight: 240,
-        overflowY: 'auto',
-        padding: 8
-      }}
-    >
-      {/* All Users */}
-      <div
-        onClick={() => {
-          setF({ assigneeLdapUid: undefined });
-          setSearchText('');
-          setUsers([]);
-          setShowList(false);
-        }}
-        style={{
-          padding: '8px 10px',
-          cursor: 'pointer',
-          borderRadius: 6,
-          fontWeight: 600,
-          borderBottom: '1px solid var(--border)',
-          marginBottom: 4
-        }}
-      >
-        All Users
-      </div>
+                    setData({
+                        tasks: rows,
+                        totalCount:
+                            rows.length,
+                        pendingCount:
+                            rows.filter(
+                                (
+                                    x: any
+                                ) =>
+                                    x.status ===
+                                    "Pending"
+                            ).length,
+                        overdueCount:
+                            rows.filter(
+                                (
+                                    x: any
+                                ) =>
+                                    x.isOverdue
+                            ).length,
+                        completedThisMonthCount:
+                            rows.filter(
+                                (
+                                    x: any
+                                ) =>
+                                    x.status ===
+                                    "Completed"
+                            ).length,
+                        dueThisWeekCount:
+                            0,
+                        inProgressCount:
+                            rows.filter(
+                                (
+                                    x: any
+                                ) =>
+                                    x.status ===
+                                    "InProgress"
+                            ).length,
+                    });
+                } else {
+                    const f = {
+                        ...filter
+                    };
 
-      {users.length === 0 ? (
-        <div style={{ padding: '8px 10px' }}>No users found</div>
-      ) : (
-        users.map((u) => (
-          <div
-            key={u.uid}
-            onClick={() => {
-              setF({ assigneeLdapUid: u.uid });
-              setSearchText(u.displayName);
+                    if (activeTab === "Assigned") {
+                        f.view = "assigned";
+                    } else {
+                        f.view = "all";
+                    }
 
-              // HIDE DROPDOWN AFTER SELECT
-              setShowList(false);
-              setUsers([]);
-            }}
-            style={{
-              padding: '8px 10px',
-              cursor: 'pointer',
-              borderRadius: 6
-            }}
-          >
-            {u.displayName}
-          </div>
-        ))
-      )}
-    </div>
-  )}
-</div>
+                    const res =
+                        await getTasks(f);
 
-          {/* Priority */}
-          <select className="select" value={filter.priority || ''}
-            onChange={e => setF({ priority: e.target.value as TaskPriority || undefined })}>
-            <option value="">All Priorities</option>
-            {['Low', 'Medium', 'High', 'Critical'].map(p => <option key={p} value={p}>{p}</option>)}
-          </select>
+                    setData(res);
+                }
+            } finally {
+                setLoading(false);
+            }
+        }, [
+            filter,
+            activeTab,
+        ]);
 
-          {/* Status */}
-          <select className="select" value={filter.status || ''}
-            onChange={e => setF({ status: e.target.value as TaskStatus || undefined })}>
-            <option value="">All Statuses</option>
-            {['Pending', 'InProgress', 'Delegated', 'Completed', 'Overdue', 'Cancelled'].map(s =>
-              <option key={s} value={s}>{s}</option>)}
-          </select>
+    useEffect(() => {
+        loadData();
+    }, [loadData]);
 
-          {/* Week presets */}
-          <button className={`btn btn-sm ${presetActive('thisweek') ? 'btn-primary' : 'btn-outline'}`}
-            onClick={() => setF({ datePreset: presetActive('thisweek') ? undefined : 'thisweek', deadlineFrom: undefined, deadlineTo: undefined })}>
-            This Week
-          </button>
-          <button className={`btn btn-sm ${presetActive('nextweek') ? 'btn-primary' : 'btn-outline'}`}
-            onClick={() => setF({ datePreset: presetActive('nextweek') ? undefined : 'nextweek', deadlineFrom: undefined, deadlineTo: undefined })}>
-            Next Week
-          </button>
+    useEffect(() => {
+        const timer =
+            setTimeout(
+                async () => {
+                    if (
+                        !assigneeSearch.trim()
+                    ) {
+                        setSearchUsers(
+                            []
+                        );
+                        return;
+                    }
 
-          {/* Date range */}
-          <input className="input" type="date" value={filter.deadlineFrom || ''}
-            style={{ width: 160 }}
-            onChange={e => setF({ deadlineFrom: e.target.value || undefined, datePreset: undefined })} />
-          <span style={{ color: 'var(--text4)', fontSize: 13 }}>to</span>
-          <input className="input" type="date" value={filter.deadlineTo || ''}
-            style={{ width: 160 }}
-            onChange={e => setF({ deadlineTo: e.target.value || undefined, datePreset: undefined })} />
+                    const res =
+                        await getUsers(
+                            assigneeSearch
+                        );
 
-          {/* Reset */}
-          {(filter.searchText || filter.assigneeLdapUid || filter.priority || filter.status || filter.datePreset || filter.deadlineFrom) && (
-            <button className="btn btn-ghost btn-sm"
-              onClick={() => {
-      // reset all filters
-      setFilter({ page: 1, pageSize: 20 });
+                    setSearchUsers(
+                        res ||
+                        []
+                    );
+                },
+                300
+            );
 
-      // clear assignee textbox
-      setSearchText('');
+        return () =>
+            clearTimeout(timer);
+    }, [assigneeSearch]);
 
-      // hide dropdown
-      setShowList(false);
+    const totalPages = data
+        ? Math.ceil(
+            data.totalCount /
+            (filter.pageSize ??
+                20)
+        )
+        : 1;
 
-      // clear loaded users
-      setUsers([]);
-    }}>
-              Clear filters
-            </button>
-          )}
-        </div>
-      </div>
+    return (
+        <div className="min-h-screen bg-slate-50 p-6">
+            <div className="mx-auto max-w-7xl space-y-6">
+                {/* Header */}
+                <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+                    <div>
+                        <h1 className="text-3xl font-bold text-slate-900">
+                            Task
+                            Dashboard
+                        </h1>
 
-      {/* Table */}
-      <div className="card" style={{ overflow: 'hidden' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 20px', borderBottom: '1px solid var(--border)' }}>
-          <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--text2)' }}>
-            {loading ? 'Loading...' : `${data?.totalCount ?? 0} task${data?.totalCount !== 1 ? 's' : ''}`}
-          </span>
-          <button className="btn btn-primary btn-sm" onClick={() => navigate('/tasks/new')}>
-            + New Task
-          </button>
-        </div>
+                        <p className="mt-1 text-sm text-slate-500">
+                            Manage,
+                            track,
+                            delegate
+                            and
+                            monitor
+                            work
+                            across
+                            teams
+                        </p>
+                    </div>
 
-        {!loading && (!data?.tasks.length) ? (
-          <div className="empty-state">
-            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-              <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/>
-              <rect x="9" y="3" width="6" height="4" rx="2"/>
-            </svg>
-            <h3>No tasks found</h3>
-            <p>Try adjusting your filters or create a new task.</p>
-          </div>
-        ) : (
-          <div style={{ overflowX: 'auto' }}>
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Title</th>
-                  <th>Priority</th>
-                  <th>Assignee</th>
-                  <th>Deadline</th>
-                  <th>Status</th>
-                  <th>Delegations</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data?.tasks.map(task => (
-                  <TaskRow key={task.taskId} task={task} onClick={() => navigate(`/tasks/${task.taskId}`)} />
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+                    <button
+                        onClick={() =>
+                            navigate(
+                                "/tasks/new"
+                            )
+                        }
+                        className="rounded-2xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow hover:bg-blue-700"
+                    >
+                        +
+                        New
+                        Task
+                    </button>
+                </div>
 
-        {/* Pagination */}
-        {data && data.totalCount > (filter.pageSize ?? 20) && (
-          <div style={{ padding: '14px 20px', borderTop: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: 13, color: 'var(--text3)' }}>
-              Page {filter.page} of {Math.ceil(data.totalCount / (filter.pageSize ?? 20))}
-            </span>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button className="btn btn-outline btn-sm" disabled={(filter.page ?? 1) <= 1}
-                onClick={() => setFilter(f => ({ ...f, page: (f.page ?? 1) - 1 }))}>Previous</button>
-              <button className="btn btn-outline btn-sm" disabled={(filter.page ?? 1) >= Math.ceil(data.totalCount / (filter.pageSize ?? 20))}
-                onClick={() => setFilter(f => ({ ...f, page: (f.page ?? 1) + 1 }))}>Next</button>
+                {/* Tabs */}
+                <div className="flex flex-wrap gap-3">
+                    {tabs.map(
+                        (
+                            tab
+                        ) => (
+                            <button
+                                key={
+                                    tab
+                                }
+                                onClick={() =>
+                                    setActiveTab(
+                                        tab
+                                    )
+                                }
+                                className={`rounded-2xl px-5 py-2 text-sm font-semibold transition ${activeTab ===
+                                        tab
+                                        ? "bg-blue-600 text-white shadow"
+                                        : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                                    }`}
+                            >
+                                {
+                                    tab
+                                }
+                            </button>
+                        )
+                    )}
+                </div>
+
+                {/* KPI */}
+                {data && (
+                    <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+                        <KpiCard
+                            title="Total"
+                            value={
+                                data.totalCount
+                            }
+                            color="text-slate-800"
+                        />
+                        <KpiCard
+                            title="Pending"
+                            value={
+                                data.pendingCount
+                            }
+                            color="text-yellow-600"
+                        />
+                        <KpiCard
+                            title="In Progress"
+                            value={
+                                data.inProgressCount
+                            }
+                            color="text-blue-600"
+                        />
+                        <KpiCard
+                            title="Overdue"
+                            value={
+                                data.overdueCount
+                            }
+                            color="text-red-600"
+                        />
+                        <KpiCard
+                            title="Completed"
+                            value={
+                                data.completedThisMonthCount
+                            }
+                            color="text-green-600"
+                        />
+                    </div>
+                )}
+
+                {/* Filters */}
+                <div className="rounded-3xl border bg-white p-5 shadow-sm">
+                    <div className="grid gap-3 md:grid-cols-5">
+                        <input
+                            placeholder="Search tasks..."
+                            value={
+                                filter.searchText ||
+                                ""
+                            }
+                            onChange={(
+                                e
+                            ) =>
+                                setF(
+                                    {
+                                        searchText:
+                                            e
+                                                .target
+                                                .value,
+                                    }
+                                )
+                            }
+                            className="rounded-xl border px-4 py-2 text-sm"
+                        />
+
+                        <select
+                            value={
+                                filter.priority ||
+                                ""
+                            }
+                            onChange={(
+                                e
+                            ) =>
+                                setF(
+                                    {
+                                        priority:
+                                            (e
+                                                .target
+                                                .value as TaskPriority) ||
+                                            undefined,
+                                    }
+                                )
+                            }
+                            className="rounded-xl border px-4 py-2 text-sm"
+                        >
+                            <option value="">
+                                Priority
+                            </option>
+                            {[
+                                "Low",
+                                "Medium",
+                                "High",
+                                "Critical",
+                            ].map(
+                                (
+                                    x
+                                ) => (
+                                    <option
+                                        key={
+                                            x
+                                        }
+                                    >
+                                        {
+                                            x
+                                        }
+                                    </option>
+                                )
+                            )}
+                        </select>
+
+                        <select
+                            value={
+                                filter.status ||
+                                ""
+                            }
+                            onChange={(
+                                e
+                            ) =>
+                                setF(
+                                    {
+                                        status:
+                                            (e
+                                                .target
+                                                .value as TaskStatus) ||
+                                            undefined,
+                                    }
+                                )
+                            }
+                            className="rounded-xl border px-4 py-2 text-sm"
+                        >
+                            <option value="">
+                                Status
+                            </option>
+                            {[
+                                "Pending",
+                                "InProgress",
+                                "Delegated",
+                                "Completed",
+                                "Cancelled",
+                            ].map(
+                                (
+                                    x
+                                ) => (
+                                    <option
+                                        key={
+                                            x
+                                        }
+                                    >
+                                        {
+                                            x
+                                        }
+                                    </option>
+                                )
+                            )}
+                        </select>
+
+                        <select
+                            value={
+                                filter.department ||
+                                ""
+                            }
+                            onChange={(
+                                e
+                            ) =>
+                                setF(
+                                    {
+                                        department:
+                                            e
+                                                .target
+                                                .value ||
+                                            undefined,
+                                    }
+                                )
+                            }
+                            className="rounded-xl border px-4 py-2 text-sm"
+                        >
+                            <option value="">
+                                Department
+                            </option>
+
+                            {DEPARTMENTS.map(
+                                (
+                                    d
+                                ) => (
+                                    <option
+                                        key={
+                                            d
+                                        }
+                                    >
+                                        {
+                                            d
+                                        }
+                                    </option>
+                                )
+                            )}
+                        </select>
+
+                        <button
+                            onClick={() =>
+                                setFilter(
+                                    {
+                                        page: 1,
+                                        pageSize: 20,
+                                    }
+                                )
+                            }
+                            className="rounded-xl border px-4 py-2 text-sm font-medium hover:bg-slate-50"
+                        >
+                            Reset
+                        </button>
+                    </div>
+                </div>
+
+                {/* Table */}
+                <div className="overflow-hidden rounded-3xl border bg-white shadow-sm">
+                    {loading ? (
+                        <div className="p-14 text-center text-slate-500">
+                            Loading
+                            tasks...
+                        </div>
+                    ) : (
+                        <div className="overflow-auto">
+                            <table className="w-full text-sm">
+                                <thead className="bg-slate-100 text-xs uppercase text-slate-500">
+                                    <tr>
+                                        <th className="px-5 py-4 text-left">
+                                            Task
+                                        </th>
+                                        <th className="px-5 py-4 text-left">
+                                            Priority
+                                        </th>
+                                        <th className="px-5 py-4 text-left">
+                                            Assignee
+                                        </th>
+                                        <th className="px-5 py-4 text-left">
+                                            Deadline
+                                        </th>
+                                        <th className="px-5 py-4 text-left">
+                                            Status
+                                        </th>
+                                    </tr>
+                                </thead>
+
+                                <tbody>
+                                    {data?.tasks.map(
+                                        (
+                                            task
+                                        ) => (
+                                            <tr
+                                                key={
+                                                    task.taskId
+                                                }
+                                                onClick={() =>
+                                                    navigate(
+                                                        `/tasks/${task.taskId}`
+                                                    )
+                                                }
+                                                className="cursor-pointer border-t hover:bg-slate-50"
+                                            >
+                                                <td className="px-5 py-4">
+                                                    <div>
+                                                        <p className="font-semibold text-slate-800">
+                                                            {
+                                                                task.title
+                                                            }
+                                                        </p>
+
+                                                        <p className="max-w-xs truncate text-xs text-slate-500">
+                                                            {
+                                                                task.description
+                                                            }
+                                                        </p>
+                                                    </div>
+                                                </td>
+
+                                                <td className="px-5 py-4">
+                                                    <span
+                                                        className={`rounded-full px-3 py-1 text-xs font-semibold ${priorityColors[
+                                                            task.priority
+                                                            ]
+                                                            }`}
+                                                    >
+                                                        {
+                                                            task.priorityLabel
+                                                        }
+                                                    </span>
+                                                </td>
+
+                                                <td className="px-5 py-4">
+                                                    {
+                                                        task.displayAssigneeName
+                                                    }
+                                                </td>
+
+                                                <td className="px-5 py-4">
+                                                    {format(
+                                                        new Date(
+                                                            task.deadline
+                                                        ),
+                                                        "dd MMM yyyy"
+                                                    )}
+                                                </td>
+
+                                                <td className="px-5 py-4">
+                                                    <span
+                                                        className={`rounded-full px-3 py-1 text-xs font-semibold ${statusColors[
+                                                            task.status
+                                                            ]
+                                                            }`}
+                                                    >
+                                                        {
+                                                            task.statusLabel
+                                                        }
+                                                    </span>
+                                                </td>
+                                            </tr>
+                                        )
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+
+                    {/* Pagination */}
+                    {data &&
+                        activeTab !==
+                        "Watching" && (
+                            <div className="flex items-center justify-between border-t p-5">
+                                <p className="text-sm text-slate-500">
+                                    Page{" "}
+                                    {
+                                        filter.page
+                                    }{" "}
+                                    of{" "}
+                                    {
+                                        totalPages
+                                    }
+                                </p>
+
+                                <div className="flex gap-2">
+                                    <button
+                                        disabled={
+                                            (filter.page ??
+                                                1) <=
+                                            1
+                                        }
+                                        onClick={() =>
+                                            setFilter(
+                                                (
+                                                    prev
+                                                ) => ({
+                                                    ...prev,
+                                                    page:
+                                                        (prev.page ??
+                                                            1) -
+                                                        1,
+                                                })
+                                            )
+                                        }
+                                        className="rounded-xl border px-4 py-2 disabled:opacity-40"
+                                    >
+                                        Prev
+                                    </button>
+
+                                    <button
+                                        disabled={
+                                            (filter.page ??
+                                                1) >=
+                                            totalPages
+                                        }
+                                        onClick={() =>
+                                            setFilter(
+                                                (
+                                                    prev
+                                                ) => ({
+                                                    ...prev,
+                                                    page:
+                                                        (prev.page ??
+                                                            1) +
+                                                        1,
+                                                })
+                                            )
+                                        }
+                                        className="rounded-xl border px-4 py-2 disabled:opacity-40"
+                                    >
+                                        Next
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                </div>
             </div>
-          </div>
-        )}
-      </div>
+        </div>
+    );
+};
+
+const KpiCard = ({
+    title,
+    value,
+    color,
+}: any) => (
+    <div className="rounded-3xl border bg-white p-5 shadow-sm">
+        <p className="text-sm text-slate-500">
+            {title}
+        </p>
+        <h3
+            className={`mt-2 text-3xl font-bold ${color}`}
+        >
+            {value}
+        </h3>
     </div>
-  );
-};
-
-const TaskRow: React.FC<{ task: Task; onClick: () => void }> = ({ task, onClick }) => {
-  const daysLeft = Math.ceil((new Date(task.deadline).getTime() - Date.now()) / 86400000);
-  return (
-    <tr onClick={onClick}>
-      <td>
-        <div style={{ fontWeight: 500, color: 'var(--text)', maxWidth: 320 }}>{task.title}</div>
-        {task.description && (
-          <div style={{ fontSize: 12, color: 'var(--text4)', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 320 }}>
-            {task.description}
-          </div>
-        )}
-      </td>
-      <td>
-        <span className={`badge badge-${task.priority.toLowerCase()}`}
-          style={{ color: priorityColors[task.priority] }}>
-          {task.priorityLabel}
-        </span>
-      </td>
-      <td>
-        <div style={{ fontSize: 13, color: 'var(--text2)' }}>{task.displayAssigneeName}</div>
-        {task.isOtherAssignee && <div style={{ fontSize: 11, color: 'var(--text4)' }}>External</div>}
-      </td>
-      <td>
-        <div style={{ fontSize: 13, fontWeight: 500, color: task.isOverdue ? 'var(--danger)' : 'var(--text2)' }}>
-          {format(new Date(task.deadline), 'dd MMM yyyy')}
-        </div>
-        <div style={{ fontSize: 11, color: task.isOverdue ? 'var(--danger)' : 'var(--text4)' }}>
-          {task.isOverdue ? `${Math.abs(daysLeft)}d overdue` : daysLeft === 0 ? 'Today' : `${daysLeft}d left`}
-        </div>
-      </td>
-      <td>
-        <span className={`badge badge-${task.status.toLowerCase()}`}>{task.statusLabel}</span>
-      </td>
-      <td>
-        {task.delegationChain.length > 0 ? (
-          <span style={{ fontSize: 12, color: 'var(--primary)', fontWeight: 500 }}>
-            {task.delegationChain.length} delegation{task.delegationChain.length > 1 ? 's' : ''}
-          </span>
-        ) : (
-          <span style={{ fontSize: 12, color: 'var(--text4)' }}>—</span>
-        )}
-      </td>
-    </tr>
-  );
-};
-
-const StatPill: React.FC<{ label: string; value: number; color: string }> = ({ label, value, color }) => (
-  <div className="card stat-card">
-    <div className="stat-label">{label}</div>
-    <div className="stat-value" style={{ color, fontSize: 28 }}>{value}</div>
-  </div>
 );
 
 export default TaskList;

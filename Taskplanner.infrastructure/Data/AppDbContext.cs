@@ -13,6 +13,9 @@ public class AppDbContext : DbContext
     public DbSet<PlannerTask> Tasks => Set<PlannerTask>();
     public DbSet<TaskDelegation> TaskDelegations => Set<TaskDelegation>();
     public DbSet<TaskAlert> TaskAlerts => Set<TaskAlert>();
+    public DbSet<TaskComment> TaskComments => Set<TaskComment>();
+    public DbSet<TaskWatcher> TaskWatchers => Set<TaskWatcher>();
+    public DbSet<UserChromaCollection> UserChromaCollections => Set<UserChromaCollection>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -31,6 +34,10 @@ public class AppDbContext : DbContext
             e.Property(t => t.Title).HasColumnName("TITLE").HasMaxLength(500).IsRequired();
             e.Property(t => t.Description).HasColumnName("DESCRIPTION").HasColumnType("CLOB");
             e.Property(t => t.Deadline).HasColumnName("DEADLINE").IsRequired();
+            e.Property(t => t.StartDate).HasColumnName("START_DATE").IsRequired();
+            e.Property(t => t.FollowUpDate).HasColumnName("FOLLOW_UP_DATE");
+            e.Property(t => t.Department).HasColumnName("DEPARTMENT").HasMaxLength(100);
+            e.Property(t => t.Category).HasColumnName("CATEGORY").HasMaxLength(100);
             e.Property(t => t.Priority)
                 .HasColumnName("PRIORITY")
                 .HasConversion(p => p.ToString(), s => Enum.Parse<TaskPriority>(s))
@@ -47,7 +54,8 @@ public class AppDbContext : DbContext
             e.Property(t => t.IsOtherAssignee).HasColumnName("IS_OTHER_ASSIGNEE").HasColumnType("NUMBER(1)");
             e.Property(t => t.CreatedAt).HasColumnName("CREATED_AT");
             e.Property(t => t.UpdatedAt).HasColumnName("UPDATED_AT");
-
+            e.Property(t => t.ChromaDocumentId).HasColumnName("CHROMA_DOCUMENT_ID").HasMaxLength(200);
+            e.Property(t => t.IsAiGenerated).HasColumnName("IS_AI_GENERATED").HasColumnType("NUMBER(1)");
             e.HasMany(t => t.Delegations).WithOne(d => d.Task).HasForeignKey(d => d.TaskId);
             e.HasMany(t => t.Alerts).WithOne(a => a.Task).HasForeignKey(a => a.TaskId);
         });
@@ -83,6 +91,50 @@ public class AppDbContext : DbContext
             e.Property(a => a.SentAt).HasColumnName("SENT_AT");
             e.Property(a => a.IsSuccess).HasColumnName("IS_SUCCESS").HasColumnType("NUMBER(1)");
             e.Property(a => a.ErrorMessage).HasColumnName("ERROR_MESSAGE").HasMaxLength(2000);
+        });
+
+        // ── TaskComment ───────────────────────────────────────
+        modelBuilder.Entity<TaskComment>(e =>
+        {
+            e.ToTable("TP_TASKCOMMENT");
+            e.HasKey(c => c.CommentId);
+            e.Property(c => c.CommentId).HasColumnName("COMMENT_ID").HasColumnType("RAW(16)");
+            e.Property(c => c.TaskId).HasColumnName("TASK_ID").HasColumnType("RAW(16)");
+            e.Property(c => c.AuthorLdapUid).HasColumnName("AUTHOR_UID").HasMaxLength(200);
+            e.Property(c => c.AuthorName).HasColumnName("AUTHOR_NAME").HasMaxLength(300);
+            e.Property(c => c.Content).HasColumnName("CONTENT").HasColumnType("CLOB");
+            e.Property(c => c.IsStatusUpdate).HasColumnName("IS_STATUS_UPDATE").HasColumnType("NUMBER(1)");
+            e.Property(c => c.PreviousStatus).HasColumnName("PREV_STATUS").HasMaxLength(50);
+            e.Property(c => c.NewStatus).HasColumnName("NEW_STATUS").HasMaxLength(50);
+            e.Property(c => c.CreatedAt).HasColumnName("CREATED_AT");
+        });
+
+        // ── TaskWatcher ───────────────────────────────────────
+        modelBuilder.Entity<TaskWatcher>(e =>
+        {
+            e.ToTable("TP_TASKWATCHER");
+            e.HasKey(w => w.WatcherId);
+            e.Property(w => w.WatcherId).HasColumnName("WATCHER_ID").HasColumnType("RAW(16)");
+            e.Property(w => w.TaskId).HasColumnName("TASK_ID").HasColumnType("RAW(16)");
+            e.Property(w => w.LdapUid).HasColumnName("LDAP_UID").HasMaxLength(200);
+            e.Property(w => w.DisplayName).HasColumnName("DISPLAY_NAME").HasMaxLength(300);
+            e.Property(w => w.AddedAt).HasColumnName("ADDED_AT");
+            e.HasIndex(w => new { w.TaskId, w.LdapUid }).IsUnique();
+        });
+
+        // ── UserChromaCollection ──────────────────────────────
+        modelBuilder.Entity<UserChromaCollection>(e =>
+        {
+            e.ToTable("TP_USERCHROMACOLLECTIONS");
+            e.HasKey(c => c.Id);
+            e.Property(c => c.Id).HasColumnName("ID").HasColumnType("RAW(16)");
+            e.Property(c => c.LdapUid).HasColumnName("LDAP_UID").HasMaxLength(200);
+            e.Property(c => c.CollectionId).HasColumnName("COLLECTION_ID").HasMaxLength(200);
+            e.Property(c => c.CollectionName).HasColumnName("COLLECTION_NAME").HasMaxLength(300);
+            e.Property(c => c.UserEmailHash).HasColumnName("USER_EMAIL_HASH").HasMaxLength(200);
+            e.Property(c => c.RegisteredAt).HasColumnName("REGISTERED_AT");
+            e.Property(c => c.LastSyncedAt).HasColumnName("LAST_SYNCED_AT");
+            e.HasIndex(c => c.LdapUid).IsUnique();
         });
     }
 }
