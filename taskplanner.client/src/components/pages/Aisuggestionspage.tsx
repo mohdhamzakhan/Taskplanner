@@ -21,7 +21,7 @@ const priorityStyles: Record<TaskPriority, string> = {
 
 const AiSuggestionsPage: React.FC = () => {
     const navigate = useNavigate();
-
+    const [scanDays, setScanDays] = useState<number>(7);
     const {
         running,
         connected,
@@ -80,7 +80,7 @@ const AiSuggestionsPage: React.FC = () => {
             try {
                 clear();
 
-                await scanLiveAiSuggestions();
+                await scanLiveAiSuggestions(scanDays);
             } catch (err: any) {
                 alert(
                     err?.response
@@ -283,19 +283,28 @@ const AiSuggestionsPage: React.FC = () => {
                                 Tasks
                             </button>
 
-                            <button
-                                onClick={
-                                    startScan
-                                }
-                                disabled={
-                                    running
-                                }
-                                className="rounded-2xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-                            >
-                                {running
-                                    ? "Scanning..."
-                                    : "Scan Emails"}
-                            </button>
+                                <div className="flex items-center gap-3">
+                                    <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
+                                        <input
+                                            type="number"
+                                            min={1}
+                                            max={90}
+                                            value={scanDays}
+                                            onChange={(e) => setScanDays(Number(e.target.value))}
+                                            className="w-12 bg-transparent text-center text-sm font-semibold text-slate-800 outline-none"
+                                        />
+                                        <span className="text-sm text-slate-500">days</span>
+                                    </div>
+
+                                    <button
+                                        onClick={startScan}
+                                        disabled={running}
+                                        className="rounded-2xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                                    >
+                                        {running ? "Scanning..." : "Scan Emails"}
+                                    </button>
+                                </div>
+
                         </div>
                     </div>
                 ) : (

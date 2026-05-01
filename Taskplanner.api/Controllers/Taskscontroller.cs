@@ -83,11 +83,14 @@ public class TasksController : ControllerBase
 
     // GET /api/tasks/dashboard
     [HttpGet("dashboard")]
-    public async Task<ActionResult<DashboardStatsDto>> GetDashboardStats()
+    public async Task<ActionResult<DashboardStatsDto>> GetDashboardStats(
+     [FromQuery] string? assigneeLdapUid = null,
+     [FromQuery] string? department = null)
     {
         return Ok(
             await _taskService.GetDashboardStatsAsync(
-                CurrentUid
+                assigneeLdapUid,
+                department
             )
         );
     }

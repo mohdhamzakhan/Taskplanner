@@ -151,6 +151,9 @@ public class TaskFilterDto
     public int Page { get; set; } = 1;
     public int PageSize { get; set; } = 20;
     public string? View { get; set; }
+    public bool? IsOverdue { get; set; }
+    public bool? ExcludeCompleted { get; set; }
+    public bool? ExcludeOverdue { get; set; }
 }
 
 // ── Dashboard / Chart DTOs ─────────────────────────────────

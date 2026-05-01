@@ -140,6 +140,8 @@ export interface TaskFilter {
     page?: number;
     pageSize?: number;
     view?: "all" | "assigned";
+    isOverdue?: boolean;
+    excludeOverdue?: boolean;
 }
 
 export interface DashboardStats {

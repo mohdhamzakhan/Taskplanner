@@ -103,7 +103,8 @@ public class ChromaService : IChromaService
         if (!docs.Any())
             return new List<AiTaskSuggestionDto>();
 
-        var cutoff = DateTime.Today.AddDays(-LookbackDays);
+        var effectiveDays = Math.Min(7, LookbackDays);
+        var cutoff = DateTime.Today.AddDays(-effectiveDays);
 
         docs = docs
     .Where(x =>
@@ -150,12 +151,13 @@ public class ChromaService : IChromaService
         return result;
     }
 
-    public async Task ProcessLiveAsync(string ldapUid)
+    public async Task ProcessLiveAsync(string ldapUid, int? days = null)
     {
         try
         {
             // Fetch only valid recent docs
-            var docs = await GetAiDocumentsAsync(ldapUid);
+            var effectiveDays = Math.Min(days ?? LookbackDays, 7);
+            var docs = await GetAiDocumentsAsync(ldapUid, effectiveDays);
 
             if (docs == null)
                 docs = new List<ChromaDoc>();
@@ -245,7 +247,7 @@ public class ChromaService : IChromaService
     }
 
     private async Task<List<ChromaDoc>>
-        GetAiDocumentsAsync(string ldapUid)
+        GetAiDocumentsAsync(string ldapUid, int? days = null)
     {
         var collection =
             await _db.UserChromaCollections
@@ -257,14 +259,14 @@ public class ChromaService : IChromaService
 
         // Replace with your real Chroma fetch logic
         return await FetchDocumentsAsync(
-            collection.CollectionId);
+            collection.CollectionId, days);
     }
 
-    private async Task<List<ChromaDoc>> FetchDocumentsAsync(string collectionId)
+    private async Task<List<ChromaDoc>> FetchDocumentsAsync(string collectionId, int? days = null)
     {
         var client = _http.CreateClient("chroma");
 
-        var docs = await TryPostGetV2Async(client, collectionId);
+        var docs = await TryPostGetV2Async(client, collectionId, days.Value);
         if (docs.Any()) return docs;
 
         docs = await TryGetItemsV2Async(client, collectionId);
@@ -274,7 +276,8 @@ public class ChromaService : IChromaService
 
     private async Task<List<ChromaDoc>> TryPostGetV2Async(
      HttpClient client,
-     string collectionId)
+     string collectionId,
+     int days = 7)
     {
         try
         {
@@ -298,8 +301,7 @@ public class ChromaService : IChromaService
 
             var docs = await ParseResponse(resp);
 
-            var cutoff =
-                DateTime.Now.AddDays(-LookbackDays);
+            var cutoff = DateTime.Now.AddDays(-days);
 
             return docs
                 .Where(x =>

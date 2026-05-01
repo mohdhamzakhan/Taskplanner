@@ -116,15 +116,12 @@ public class TaskRepository : ITaskRepository
         var today =
             DateTime.Today;
 
-        if (filter.DatePreset ==
-            "thisweek")
+        if (filter.DatePreset == "thisweek")
         {
-            var endOfWeek =
-                today.AddDays(
-                    7 -
-                    (int)today.DayOfWeek);
-
+            var endOfWeek = today.AddDays(7 - (int)today.DayOfWeek);
             query = query.Where(t =>
+                t.Status != TaskStatus.Completed &&
+                t.Status != TaskStatus.Cancelled &&
                 t.Deadline.Date >= today &&
                 t.Deadline.Date <= endOfWeek);
         }
@@ -160,6 +157,23 @@ public class TaskRepository : ITaskRepository
             }
         }
 
+
+        // ====================================
+        // Overdue
+        // ====================================
+        if (filter.IsOverdue == true)
+        {
+            query = query.Where(t =>
+                        t.Status != TaskStatus.Cancelled &&
+                        t.Status != TaskStatus.Completed &&
+                        t.Deadline.Date < today);
+        }
+        if (filter.ExcludeOverdue == true)
+        {
+            query = query.Where(t =>
+                t.Deadline.Date >= today);
+        }
+
         // ====================================
         // Search
         // ====================================
@@ -182,6 +196,12 @@ public class TaskRepository : ITaskRepository
                         t.Description.ToLower(),
                         $"%{term}%")
                 ));
+        }
+
+        if (filter.ExcludeCompleted == true)
+        {
+            query = query.Where(t =>
+                t.Status != TaskStatus.Completed);
         }
 
         // ====================================
@@ -264,8 +284,11 @@ public class TaskRepository : ITaskRepository
         string? department = null)
     {
         var query = _db.Tasks
-            .Include(t => t.Delegations)
-            .AsQueryable();
+    .Include(t => t.Delegations)
+    .Include(t => t.Watchers)
+    .AsQueryable();
+
+
 
         // =====================================================
         // SECURITY / VISIBILITY FILTER
@@ -321,14 +344,14 @@ public class TaskRepository : ITaskRepository
 
         int inProgress =
             all.Count(t =>
-                t.Status ==
-                TaskStatus.InProgress);
+                t.Status == TaskStatus.InProgress &&
+                t.Deadline.Date >= today);
 
         int overdue =
-            all.Count(t =>
-                t.Status != TaskStatus.Completed &&
-                t.Status != TaskStatus.Cancelled &&
-                t.Deadline.Date < today);
+    all.Count(t =>
+        t.Status != TaskStatus.Cancelled &&
+        t.Status != TaskStatus.Completed &&
+        t.Deadline.Date < today);
 
         int dueThisWeek =
             all.Count(t =>
@@ -346,9 +369,7 @@ public class TaskRepository : ITaskRepository
 
         int completedThisMonth =
             all.Count(t =>
-                t.Status ==
-                TaskStatus.Completed &&
-                t.UpdatedAt.Date >= startOfMonth);
+                t.Status == TaskStatus.Completed);
 
         // =====================================================
         // CHARTS

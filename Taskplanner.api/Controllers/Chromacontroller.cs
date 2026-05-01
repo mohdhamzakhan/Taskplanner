@@ -101,7 +101,7 @@ public class ChromaController : ControllerBase
         => Ok(await _chroma.ListAllCollectionsAsync());
 
     [HttpPost("scan-live")]
-    public IActionResult ScanLive()
+    public IActionResult ScanLive([FromBody] ScanRequestDto? dto)
     {
         var uid = CurrentUid;
 
@@ -114,7 +114,7 @@ public class ChromaController : ControllerBase
                 scope.ServiceProvider
                      .GetRequiredService<IChromaService>();
 
-            await service.ProcessLiveAsync(uid);
+            await service.ProcessLiveAsync(uid, dto?.Days);
         });
 
         return Ok();
@@ -132,4 +132,8 @@ public class AcceptSuggestionDto
     public DateTime? Deadline { get; set; }
     public string? AssigneeLdapUid { get; set; }
     public string? AssigneeName { get; set; }
+}
+public class ScanRequestDto
+{
+    public int? Days { get; set; }
 }

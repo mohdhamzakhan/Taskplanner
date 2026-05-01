@@ -150,8 +150,8 @@ export const registerChromaCollection = async (payload: {
     await api.post('/api/chroma/register', payload);
 };
 
-export const scanLiveAiSuggestions = async (): Promise<void> => {
-    await api.post('/api/chroma/scan-live');
+export const scanLiveAiSuggestions = async (days?: number): Promise<void> => {
+    await api.post('/api/chroma/scan-live', { days });
 };
 
 export const addWatcher = async (

@@ -84,5 +84,5 @@ public interface IChromaService
     /// <summary>List all registered collections (admin view)</summary>
     Task<List<ChromaCollectionDto>> ListAllCollectionsAsync();
     /// <summary>Process live AI task suggestions for a user</summary>
-    Task ProcessLiveAsync(string ldapUid);
+    Task ProcessLiveAsync(string ldapUid, int? days = null);
 }

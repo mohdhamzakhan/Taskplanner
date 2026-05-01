@@ -85,30 +85,33 @@ const Dashboard: React.FC = () => {
         setTaskLoading(true);
 
         try {
-            const filter: any = { page: 1, pageSize: 10 };
+            const filter: any = { page: 1, pageSize: 50 };
             if (filterUid) filter.assigneeLdapUid = filterUid;
 
             if (type === "Pending") filter.status = "Pending";
-            if (type === "In Progress") filter.status = "InProgress";
-            if (type === "Overdue") filter.status = "Overdue";
+            if (type === "In Progress") {
+                filter.status = "InProgress";
+                filter.excludeOverdue = true;
+            }
+            if (type === "Overdue") filter.isOverdue = true;
             if (type === "Completed") filter.status = "Completed";
 
             if (type === "Due This Week") {
-                filter.dueThisWeek = true;
+                filter.datePreset = "thisweek";
+                if (!includeCompletedDueWeek) {
+                    filter.excludeCompleted = true;   // hidden by default
+                }
+            }
+
+            if (type === "Due Next Week") {
+                filter.datePreset = "nextweek";
                 if (!includeCompletedDueWeek) {
                     filter.excludeCompleted = true;
                 }
             }
 
             const res = await getTasks(filter);
-            let rows = res.tasks || [];
-
-            if (type === "Due This Week" && !includeCompletedDueWeek) {
-                rows = rows.filter(
-                    (x: any) => x.status !== "Completed" && x.statusLabel !== "Completed"
-                );
-            }
-            setTaskRows(rows);
+            setTaskRows(res.tasks || []);
         } finally {
             setTaskLoading(false);
         }
@@ -117,16 +120,12 @@ const Dashboard: React.FC = () => {
     const toggleCompletedDueWeek = async () => {
         const next = !showCompletedDueWeek;
         setShowCompletedDueWeek(next);
-        await loadCardTasks("Due This Week", next);
+        await loadCardTasks(selectedCard!, next);  // pass current card type
     };
 
     const openCard = async (type: string) => {
-        if (type === "Due This Week") {
-            setShowCompletedDueWeek(false);
-            await loadCardTasks(type, false);
-            return;
-        }
-        await loadCardTasks(type);
+        setShowCompletedDueWeek(false);  // always reset on open
+        await loadCardTasks(type, false);
     };
 
     if (loading || !stats) {
@@ -238,11 +237,19 @@ const Dashboard: React.FC = () => {
                     onClick={() => openCard("Due This Week")}
                 />
                 <KpiCard
-                    title="Completed"
-                    value={stats.completedThisMonth}
+                    title="Due Next Week"
+                    value={stats.dueNextWeek}
+                    color="purple"
+                    onClick={() => openCard("Due Next Week")}
+                />
+
+                <KpiCard
+                    title="Completed"          // change label if you want "All Completed"
+                    value={stats.completedThisMonth}   // this now means all completed
                     color="green"
                     onClick={() => openCard("Completed")}
                 />
+
                 <KpiCard
                     title="Overdue"
                     value={stats.totalOverdue}
@@ -260,7 +267,7 @@ const Dashboard: React.FC = () => {
                             <p className="text-sm text-slate-500">Viewing detailed breakdown</p>
                         </div>
                         <div className="flex items-center gap-2">
-                            {selectedCard === "Due This Week" && (
+                            {(selectedCard === "Due This Week" || selectedCard === "Due Next Week") && (
                                 <button
                                     onClick={toggleCompletedDueWeek}
                                     className="rounded-xl bg-white border border-slate-200 shadow-sm px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
@@ -458,6 +465,7 @@ const KpiCard = ({ title, value, color, onClick }: any) => {
         red: "bg-red-50 text-red-700 hover:bg-red-100 border-red-100",
         amber: "bg-amber-50 text-amber-700 hover:bg-amber-100 border-amber-100",
         green: "bg-green-50 text-green-700 hover:bg-green-100 border-green-100",
+        purple: "bg-purple-50 text-purple-700 hover:bg-purple-100 border-purple-100",  // add this
     };
 
     return (
