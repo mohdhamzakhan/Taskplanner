@@ -92,6 +92,7 @@ const TaskDetail: React.FC = () => {
             .then(setTask)
             .catch(() => navigate("/tasks"))
             .finally(() => setLoading(false));
+
     }, [id, navigate]);
 
     if (loading) {
@@ -106,6 +107,8 @@ const TaskDetail: React.FC = () => {
 
     const isCreator = user?.uid === task.createdByLdapUid;
 
+
+
     const lastDelegate =
         task.delegationChain[task.delegationChain.length - 1];
 
@@ -116,7 +119,7 @@ const TaskDetail: React.FC = () => {
 
     const isCurrentAssignee =
         user?.uid === task.assigneeLdapUid ||
-        user?.displayName === effectiveAssignee;
+        user?.displayName === effectiveAssignee;  // ← comparing displayName to effectiveAssignee
 
     const canDelegate =
         isCurrentAssignee &&
@@ -124,6 +127,15 @@ const TaskDetail: React.FC = () => {
 
     const canEdit = isCreator;
 
+    console.log({
+        userUid: user?.uid,
+        taskAssigneeLdapUid: task.assigneeLdapUid,
+        userDisplayName: user?.displayName,
+        effectiveAssignee,
+        isCurrentAssignee,
+        canDelegate,
+    });
+    
     const daysLeft = Math.ceil(
         (new Date(task.deadline).getTime() - Date.now()) / 86400000
     );
@@ -509,7 +521,7 @@ const TaskDetail: React.FC = () => {
 
                     {/* Delegate */}
                     {showDelegate && (
-                        <section className="rounded-3xl border border-blue-200 bg-blue-50 p-6 shadow-sm">
+                        <section className="rounded-3xl border border-blue-200 bg-blue-50 p-6 shadow-sm relative z-10">
                             <h3 className="mb-4 text-lg font-bold text-slate-900">Delegate Task</h3>
                             <div className="space-y-4">
                                 <AssigneePicker

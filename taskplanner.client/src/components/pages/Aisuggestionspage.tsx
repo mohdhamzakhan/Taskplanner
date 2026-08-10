@@ -11,6 +11,7 @@ import type {
     AiTaskSuggestion,
     TaskPriority
 } from "../../types";
+import { useAuth } from "../../../hooks/useauth"; // ← add this
 
 const priorityStyles: Record<TaskPriority, string> = {
     Low: "bg-slate-100 text-slate-700",
@@ -20,19 +21,25 @@ const priorityStyles: Record<TaskPriority, string> = {
 };
 
 const AiSuggestionsPage: React.FC = () => {
+    const { user } = useAuth();
     const navigate = useNavigate();
-    const [scanDays, setScanDays] = useState<number>(7);
-    const {
-        running,
-        connected,
-        progress,
-        total,
-        suggestions,
-        clear
-    } = useAiScanStore();
-
-    const [collection, setCollection] =
-        useState<any>(null);
+    const [scanDays, setScanDays] = useState<number>(() => {
+        const saved = localStorage.getItem("ai_scan_days");
+        return saved ? Number(saved) : 1;
+    });
+    const { running, connected, progress, total, suggestions, processedIds, clear } = useAiScanStore();
+    const [lastSynced, setLastSynced] = useState<string | null>(() =>
+        localStorage.getItem("ai_last_synced")
+    );
+    const handleScanDaysChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const val = Number(e.target.value);
+        setScanDays(val);
+        localStorage.setItem("ai_scan_days", String(val));
+    };
+    const [collection, setCollection] = useState<any>(() => {
+        const saved = localStorage.getItem("ai_chroma_collection");
+        return saved ? JSON.parse(saved) : null;
+    });
 
     const [loading, setLoading] =
         useState(true);
@@ -43,13 +50,17 @@ const AiSuggestionsPage: React.FC = () => {
     const [accepting, setAccepting] =
         useState<string | null>(null);
 
-    const [accepted, setAccepted] =
-        useState<Set<number>>(new Set());
+    const [accepted, setAccepted] = useState<Set<string>>(() => {
+        const saved = localStorage.getItem("ai_accepted_ids");
+        return saved ? new Set<string>(JSON.parse(saved)) : new Set<string>();
+    });
 
-    const [deadlines, setDeadlines] =
-        useState<Record<number, string>>(
-            {}
-        );
+    const [deleted, setDeleted] = useState<Set<string>>(() => {
+        const saved = localStorage.getItem("ai_deleted_ids");
+        return saved ? new Set<string>(JSON.parse(saved)) : new Set<string>();
+    });
+
+    const [deadlines, setDeadlines] = useState<Record<string, string>>({});
 
     const [regForm, setRegForm] =
         useState({
@@ -64,32 +75,41 @@ const AiSuggestionsPage: React.FC = () => {
 
     const loadCollection = async () => {
         try {
-            const res =
-                await getMyChromaCollection();
-
+            const res = await getMyChromaCollection();
             setCollection(res);
+            if (res?.lastSyncedAt) {
+                const formatted = new Date(res.lastSyncedAt).toLocaleString();
+                setLastSynced(formatted);
+                localStorage.setItem("ai_last_synced", formatted);
+            }
+            localStorage.setItem("ai_chroma_collection", JSON.stringify(res));
         } catch {
             setCollection(null);
+            localStorage.removeItem("ai_chroma_collection");
         } finally {
             setLoading(false);
         }
     };
 
-    const startScan =
-        async () => {
-            try {
-                clear();
+    const startScan = async (e?: React.MouseEvent<HTMLButtonElement>) => {
+        // Prevent accidental form submissions if wrapped in a parent layout
+        e?.preventDefault();
 
-                await scanLiveAiSuggestions(scanDays);
-            } catch (err: any) {
-                alert(
-                    err?.response
-                        ?.data
-                        ?.message ||
-                    "Unable to start scan."
-                );
+        try {
+            // Safely invoke clear to prevent synchronous crashes
+            if (typeof clear === 'function') {
+                clear();
             }
-        };
+
+            await scanLiveAiSuggestions(scanDays);
+        } catch (err: any) {
+            console.error("Scan Error:", err);
+            alert(
+                err?.response?.data?.message ||
+                "Unable to start scan."
+            );
+        }
+    };
 
     const handleRegister =
         async () => {
@@ -112,51 +132,45 @@ const AiSuggestionsPage: React.FC = () => {
             }
         };
 
-    const handleAccept =
-        async (
-            item: AiTaskSuggestion,
-            idx: number
-        ) => {
-            try {
-                setAccepting(
-                    item.sourceDocumentId
-                );
+    const handleAccept = async (item: AiTaskSuggestion, idx: number) => {
+        try {
+            setAccepting(item.sourceDocumentId);
 
-                await acceptAiSuggestion(
-                    {
-                        title: item.title,
-                        description:
-                            item.description,
-                        priority:
-                            item.suggestedPriority,
-                        department:
-                            item.suggestedDepartment,
-                        sourceDocumentId:
-                            item.sourceDocumentId,
-                        deadline:
-                            deadlines[
-                                idx
-                            ]
-                                ? new Date(
-                                    deadlines[
-                                    idx
-                                    ]
-                                ).toISOString()
-                                : undefined
-                    }
-                );
+            const tomorrow = new Date();
+            tomorrow.setDate(tomorrow.getDate() + 1);
 
-                setAccepted(
-                    (prev) =>
-                        new Set([
-                            ...prev,
-                            idx
-                        ])
-                );
-            } finally {
-                setAccepting(null);
-            }
-        };
+            await acceptAiSuggestion({
+                title: item.title,
+                description: item.description,
+                priority: item.suggestedPriority,
+                department: item.suggestedDepartment,
+                sourceDocumentId: item.sourceDocumentId,
+                deadline: deadlines[item.sourceDocumentId]
+                    ? new Date(deadlines[item.sourceDocumentId]).toISOString()
+                    : undefined,
+                followUpDate: tomorrow.toISOString(),       // ← tomorrow
+                assigneeLdapUid: user?.uid || undefined,    // ← logged-in user
+                assigneeName: user?.displayName || undefined,
+                isOtherAssignee: false,
+            });
+
+            setAccepted((prev) => {
+                const next = new Set([...prev, item.sourceDocumentId]);
+                localStorage.setItem("ai_accepted_ids", JSON.stringify([...next]));  // ← persist
+                return next;
+            });
+        } finally {
+            setAccepting(null);
+        }
+    };
+
+    const handleDelete = (sourceDocumentId: string) => {
+        setDeleted((prev) => {
+            const next = new Set([...prev, sourceDocumentId]);
+            localStorage.setItem("ai_deleted_ids", JSON.stringify([...next]));
+            return next;
+        });
+    };
 
     const percent =
         total === 0
@@ -170,21 +184,18 @@ const AiSuggestionsPage: React.FC = () => {
     const stats =
         useMemo(
             () => ({
-                open:
-                    suggestions.filter(
-                        (_, i) =>
-                            !accepted.has(
-                                i
-                            )
-                    ).length,
+                open: suggestions.filter((s) => !accepted.has(s.sourceDocumentId)).length,
                 created:
                     accepted.size
             }),
             [
                 suggestions,
-                accepted
+                accepted,
+                deleted
             ]
         );
+
+    const visibleSuggestions = suggestions.filter(item => !deleted.has(item.sourceDocumentId));
 
     return (
         <div className="mx-auto max-w-7xl space-y-6 pb-10">
@@ -283,27 +294,33 @@ const AiSuggestionsPage: React.FC = () => {
                                 Tasks
                             </button>
 
-                                <div className="flex items-center gap-3">
-                                    <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
-                                        <input
-                                            type="number"
-                                            min={1}
-                                            max={90}
-                                            value={scanDays}
-                                            onChange={(e) => setScanDays(Number(e.target.value))}
-                                            className="w-12 bg-transparent text-center text-sm font-semibold text-slate-800 outline-none"
-                                        />
-                                        <span className="text-sm text-slate-500">days</span>
-                                    </div>
+                            <div className="flex items-center gap-3">
+                                <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
+                                    <input
+                                        type="number"
+                                        min={1}
+                                        max={90}
+                                        value={scanDays}
+                                        onChange={handleScanDaysChange}
+                                        className="w-12 bg-transparent text-center text-sm font-semibold text-slate-800 outline-none"
+                                    />
+                                    <span className="text-sm text-slate-500">days</span>
+                                </div>
 
                                     <button
+                                        type="button"
                                         onClick={startScan}
                                         disabled={running}
-                                        className="rounded-2xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                                        className="rounded-2xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
                                     >
                                         {running ? "Scanning..." : "Scan Emails"}
                                     </button>
-                                </div>
+                                {lastSynced && (
+                                    <p className="text-xs text-slate-400">
+                                        Last scanned: {lastSynced}
+                                    </p>
+                                )}
+                            </div>
 
                         </div>
                     </div>
@@ -444,15 +461,12 @@ const AiSuggestionsPage: React.FC = () => {
 
             {/* Suggestions */}
             <section className="space-y-4">
-                {suggestions.map(
+                {/* Change 'suggestions.map' to 'visibleSuggestions.map' */}
+                {visibleSuggestions.map(
                     (item, i) => (
                         <div
                             key={`${item.sourceDocumentId}-${i}`}
-                            className={`rounded-[30px] border p-6 shadow-sm ${accepted.has(
-                                i
-                            )
-                                ? "border-emerald-200 bg-emerald-50"
-                                : "border-slate-200 bg-white"
+                            className={`rounded-[30px] border p-6 shadow-sm ${accepted.has(item.sourceDocumentId) ? "border-emerald-200 bg-emerald-50" : "border-slate-200 bg-white"
                                 }`}
                         >
                             <div className="flex flex-col gap-5 lg:flex-row lg:justify-between">
@@ -463,7 +477,7 @@ const AiSuggestionsPage: React.FC = () => {
                                         </Tag>
 
                                         <span
-                                            className={`rounded-full px-3 py-1 text-xs font-semibold ${priorityStyles[item.suggestedPriority]}`}
+                                            className={`rounded-full px-3 py-1 text-xs font-semibold ${priorityStyles[item.suggestedPriority as TaskPriority]}`}
                                         >
                                             {
                                                 item.suggestedPriority
@@ -498,9 +512,15 @@ const AiSuggestionsPage: React.FC = () => {
                                     </div>
                                 </div>
 
-                                {!accepted.has(
-                                    i
-                                ) ? (
+                                {accepted.has(item.sourceDocumentId) ? (
+                                    <div className="rounded-2xl bg-emerald-100 px-5 py-3 text-sm font-semibold text-emerald-700">
+                                        Created ✓
+                                    </div>
+                                ) : processedIds.has(item.sourceDocumentId) ? (
+                                    <div className="rounded-2xl bg-slate-100 px-5 py-3 text-sm font-semibold text-slate-500">
+                                        Already Scanned
+                                    </div>
+                                ) : (
                                     <div className="w-full space-y-3 lg:w-80">
                                         <label className="text-sm font-semibold text-slate-700">
                                             Deadline
@@ -508,55 +528,29 @@ const AiSuggestionsPage: React.FC = () => {
 
                                         <input
                                             type="datetime-local"
-                                            value={
-                                                deadlines[
-                                                i
-                                                ] ||
-                                                ""
-                                            }
-                                            onChange={(
-                                                e
-                                            ) =>
-                                                setDeadlines(
-                                                    (
-                                                        p
-                                                    ) => ({
-                                                        ...p,
-                                                        [i]:
-                                                            e
-                                                                .target
-                                                                .value
-                                                    })
-                                                )
-                                            }
+                                            onChange={(e) => setDeadlines((p) => ({ ...p, [item.sourceDocumentId]: e.target.value }))}
+                                            value={deadlines[item.sourceDocumentId] || ""}
                                             className="w-full rounded-2xl border border-slate-300 px-4 py-3 text-sm"
                                         />
 
                                         <button
-                                            onClick={() =>
-                                                handleAccept(
-                                                    item,
-                                                    i
-                                                )
-                                            }
-                                            disabled={
-                                                !deadlines[
-                                                i
-                                                ] ||
-                                                accepting ===
-                                                item.sourceDocumentId
-                                            }
+                                            onClick={() => handleAccept(item, i)}
+                                            disabled={!deadlines[item.sourceDocumentId] || accepting === item.sourceDocumentId}
                                             className="w-full rounded-2xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50"
                                         >
-                                            {accepting ===
-                                                item.sourceDocumentId
+                                            {accepting === item.sourceDocumentId
                                                 ? "Creating..."
                                                 : "Create Task"}
                                         </button>
-                                    </div>
-                                ) : (
-                                    <div className="rounded-2xl bg-emerald-100 px-5 py-3 text-sm font-semibold text-emerald-700">
-                                        Created ✓
+                                        <button
+                                            onClick={() => handleDelete(item.sourceDocumentId)}
+                                            className="flex-none rounded-2xl bg-red-50 px-4 py-3 text-red-600 hover:bg-red-100 transition-colors"
+                                            title="Delete Suggestion"
+                                        >
+                                            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                                                <path fillRule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" />
+                                            </svg>
+                                        </button>
                                     </div>
                                 )}
                             </div>
@@ -566,7 +560,8 @@ const AiSuggestionsPage: React.FC = () => {
             </section>
 
             {!running &&
-                suggestions.length ===
+                /* Change 'suggestions.length' to 'visibleSuggestions.length' */
+                visibleSuggestions.length ===
                 0 &&
                 collection && (
                     <section className="rounded-[30px] border border-dashed border-slate-300 bg-white px-6 py-20 text-center shadow-sm">

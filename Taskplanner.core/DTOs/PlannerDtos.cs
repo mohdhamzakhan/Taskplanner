@@ -34,7 +34,13 @@ public class UpdateTaskDto
     public string? StatusComment { get; set; }  // comment attached to status change
     public string? Department { get; set; }
     public string? Category { get; set; }
+
+    public string? AssigneeLdapUid { get; set; }
+    public string? AssigneeName { get; set; }
+    public bool? IsOtherAssignee { get; set; }
+    public string? AssigneeOtherName { get; set; }
 }
+
 
 public class TaskDto
 {

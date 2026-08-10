@@ -309,14 +309,14 @@ const Dashboard: React.FC = () => {
                                         >
                                             <td className="px-6 py-4 font-medium text-slate-900">{task.title}</td>
                                             <td className="px-6 py-4">
-                                                <span className="inline-flex items-center rounded-full px-2 py-1 text-xs font-medium ring-1 ring-inset" style={{ color: priorityColors[task.priorityLabel] || '#64748b', ringColor: priorityColors[task.priorityLabel] + '40', backgroundColor: priorityColors[task.priorityLabel] + '10' }}>
+                                                <span className="inline-flex items-center rounded-full px-2 py-1 text-xs font-medium ring-1 ring-inset" style={{ color: priorityColors[task.priorityLabel] || '#64748b', borderColor: priorityColors[task.priorityLabel] + '40', backgroundColor: priorityColors[task.priorityLabel] + '10' }}>
                                                     {task.priorityLabel}
                                                 </span>
                                             </td>
                                             <td className="px-6 py-4 text-slate-600">{task.displayAssigneeName}</td>
                                             <td className="px-6 py-4 text-slate-600">{task.deadlineLabel || task.deadline}</td>
                                             <td className="px-6 py-4">
-                                                <span className="inline-flex items-center rounded-full px-2 py-1 text-xs font-medium ring-1 ring-inset" style={{ color: statusColors[task.statusLabel] || '#64748b', ringColor: statusColors[task.statusLabel] + '40', backgroundColor: statusColors[task.statusLabel] + '10' }}>
+                                                <span className="inline-flex items-center rounded-full px-2 py-1 text-xs font-medium ring-1 ring-inset" style={{ color: statusColors[task.statusLabel] || '#64748b', borderColor: statusColors[task.statusLabel] + '40', backgroundColor: statusColors[task.statusLabel] + '10' }}>
                                                     {task.statusLabel}
                                                 </span>
                                             </td>

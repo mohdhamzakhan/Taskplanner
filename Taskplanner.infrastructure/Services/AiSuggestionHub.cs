@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Claims;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -11,8 +12,30 @@ namespace Taskplanner.Infrastructure.Services
     {
         public override async Task OnConnectedAsync()
         {
-            Console.WriteLine(Context.UserIdentifier);
+            var uid = Context.User?.FindFirst("uid")?.Value
+                ?? Context.User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+            Console.WriteLine($"Connected: {uid}");
+
+            if (!string.IsNullOrEmpty(uid))
+            {
+                await Groups.AddToGroupAsync(Context.ConnectionId, uid);
+            }
+
             await base.OnConnectedAsync();
+        }
+
+        public override async Task OnDisconnectedAsync(Exception? exception)
+        {
+            var uid = Context.User?.FindFirst("uid")?.Value
+                ?? Context.User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+            if (!string.IsNullOrEmpty(uid))
+            {
+                await Groups.RemoveFromGroupAsync(Context.ConnectionId, uid);
+            }
+
+            await base.OnDisconnectedAsync(exception);
         }
     }
 

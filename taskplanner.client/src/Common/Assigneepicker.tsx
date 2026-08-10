@@ -1,9 +1,9 @@
-import React, {
+﻿import React, {
     useState,
     useEffect,
     useRef,
 } from "react";
-import type { LdapUser } from "../../types";
+import type { LdapUser } from "@/types"
 import { getUsers } from "../services/api";
 
 interface AssigneePickerProps {
@@ -47,57 +47,39 @@ const AssigneePicker: React.FC<
         const dropdownRef =
             useRef<HTMLDivElement>(null);
 
-        useEffect(() => {
-            const handler = (
-                e: MouseEvent
-            ) => {
-                if (
-                    dropdownRef.current &&
-                    !dropdownRef.current.contains(
-                        e.target as Node
-                    )
-                ) {
-                    setOpen(false);
-                }
-            };
+    // Change this useEffect
+    useEffect(() => {
+        if (!open) return; // ← only fetch when open
 
-            document.addEventListener(
-                "mousedown",
-                handler
-            );
+        const timer = setTimeout(async () => {
+            setLoading(true);
+            try {
+                const result = await getUsers(search || undefined);
+                setUsers(result);
+            } catch (err) {
+                console.error("getUsers failed:", err);
+                setUsers([]);
+            } finally {
+                setLoading(false);
+            }
+        }, 300);
 
-            return () =>
-                document.removeEventListener(
-                    "mousedown",
-                    handler
-                );
-        }, []);
+        return () => clearTimeout(timer);
+    }, [search, open]); // ← add open
 
-        useEffect(() => {
-            const timer = setTimeout(
-                async () => {
-                    setLoading(true);
+    // Change the outside-click useEffect
+    useEffect(() => {
+        if (!open) return; // ← only listen when open
 
-                    try {
-                        const result =
-                            await getUsers(
-                                search ||
-                                undefined
-                            );
+        const handler = (e: MouseEvent) => {
+            if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+                setOpen(false);
+            }
+        };
 
-                        setUsers(result);
-                    } catch {
-                        setUsers([]);
-                    } finally {
-                        setLoading(false);
-                    }
-                },
-                300
-            );
-
-            return () =>
-                clearTimeout(timer);
-        }, [search]);
+        document.addEventListener("mousedown", handler);
+        return () => document.removeEventListener("mousedown", handler);
+    }, [open]);
 
         const initials = (
             name: string
@@ -166,9 +148,9 @@ const AssigneePicker: React.FC<
                 >
                     <span
                         className={`text-sm ${selectedUid ||
-                                isOther
-                                ? "text-slate-800"
-                                : "text-slate-400"
+                            isOther
+                            ? "text-slate-800"
+                            : "text-slate-400"
                             }`}
                     >
                         {displayValue}
@@ -176,8 +158,8 @@ const AssigneePicker: React.FC<
 
                     <svg
                         className={`h-5 w-5 text-slate-400 transition ${open
-                                ? "rotate-180"
-                                : ""
+                            ? "rotate-180"
+                            : ""
                             }`}
                         fill="none"
                         stroke="currentColor"
@@ -194,7 +176,7 @@ const AssigneePicker: React.FC<
 
                 {/* Dropdown */}
                 {open && (
-                    <div className="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
+                    <div className="absolute left-0 right-0 top-full z-[999] mt-2 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
                         {/* Search */}
                         <div className="border-b border-slate-100 p-3">
                             <input
@@ -235,9 +217,9 @@ const AssigneePicker: React.FC<
                                                 )
                                             }
                                             className={`flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-slate-50 ${selectedUid ===
-                                                    user.uid
-                                                    ? "bg-blue-50"
-                                                    : ""
+                                                user.uid
+                                                ? "bg-blue-50"
+                                                : ""
                                                 }`}
                                         >
                                             <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-blue-700">
@@ -289,8 +271,8 @@ const AssigneePicker: React.FC<
                                     handleOther
                                 }
                                 className={`flex w-full items-center gap-3 border-t border-slate-100 px-4 py-3 text-left transition hover:bg-slate-50 ${isOther
-                                        ? "bg-violet-50"
-                                        : ""
+                                    ? "bg-violet-50"
+                                    : ""
                                     }`}
                             >
                                 <div className="flex h-10 w-10 items-center justify-center rounded-full bg-violet-100 text-violet-700">

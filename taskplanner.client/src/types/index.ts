@@ -113,6 +113,10 @@ export interface UpdateTaskPayload {
     statusComment?: string;
     department?: string;
     category?: string;
+    assigneeLdapUid?: string;
+    assigneeName?: string;
+    isOtherAssignee?: boolean;
+    assigneeOtherName?: string;
 }
 
 export interface DelegateTaskPayload {
@@ -157,6 +161,10 @@ export interface DashboardStats {
     byDepartment: { department: string; count: number }[];
     weeklyCompletion: { week: string; completed: number; created: number }[];
     assigneeWorkload: { assigneeName: string; pendingTasks: number; overdueTasks: number }[];
+    byCategory?: {
+        name: string;
+        count: number;
+    }[];
 }
 
 export interface AiTaskSuggestion {

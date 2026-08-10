@@ -77,6 +77,7 @@ public class ChromaController : ControllerBase
             Title = dto.Title,
             Description = dto.Description,
             StartDate = DateTime.Now,
+            FollowUpDate = dto.FollowUpDate,
             Deadline = dto.Deadline ?? DateTime.Now.AddDays(7),
             Priority = Enum.TryParse<core.Enums.TaskPriority>(dto.Priority, out var p)
                 ? p : core.Enums.TaskPriority.Medium,
@@ -107,14 +108,19 @@ public class ChromaController : ControllerBase
 
         _ = Task.Run(async () =>
         {
-            using var scope =
-                _scopeFactory.CreateScope();
+            using var scope = _scopeFactory.CreateScope();
+            var service = scope.ServiceProvider.GetRequiredService<IChromaService>();
+            var hub = scope.ServiceProvider.GetRequiredService<IHubContext<AiSuggestionHub>>();
 
-            var service =
-                scope.ServiceProvider
-                     .GetRequiredService<IChromaService>();
-
-            await service.ProcessLiveAsync(uid, dto?.Days);
+            try
+            {
+                await service.ProcessLiveAsync(uid, dto?.Days);
+            }
+            catch (Exception ex)
+            {
+                // Make sure the frontend knows it died instead of hanging forever
+                await hub.Clients.Group(uid).SendAsync("ScanError", new { message = ex.Message });
+            }
         });
 
         return Ok();
@@ -130,6 +136,7 @@ public class AcceptSuggestionDto
     public string? Department { get; set; }
     public string? SourceDocumentId { get; set; }
     public DateTime? Deadline { get; set; }
+    public DateTime? FollowUpDate { get; set; }
     public string? AssigneeLdapUid { get; set; }
     public string? AssigneeName { get; set; }
 }

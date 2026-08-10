@@ -98,24 +98,16 @@ public class ChromaService : IChromaService
         if (collection == null)
             return new List<AiTaskSuggestionDto>();
 
-        var docs = await FetchDocumentsAsync(collection.CollectionId);
+        var cutoffDate = collection.LastSyncedAt.HasValue
+    ? collection.LastSyncedAt.Value
+    : DateTime.Today.AddDays(-Math.Min(7, LookbackDays));
+
+        var docs = await FetchDocumentsAsync(collection.CollectionId, cutoffDate);
 
         if (!docs.Any())
             return new List<AiTaskSuggestionDto>();
 
-        var effectiveDays = Math.Min(7, LookbackDays);
-        var cutoff = DateTime.Today.AddDays(-effectiveDays);
-
-        docs = docs
-    .Where(x =>
-        !x.ReceivedTime.HasValue ||
-        x.ReceivedTime.Value.Date >= cutoff.Date
-    )
-    .OrderByDescending(x =>
-        x.ReceivedTime ?? DateTime.MinValue)
-    .Take(MaxDocs)
-    .ToList();
-
+      
         var existingIds = (await _db.Tasks
             .Where(x => x.ChromaDocumentId != null)
             .Select(x => x.ChromaDocumentId!)
@@ -240,6 +232,15 @@ public class ChromaService : IChromaService
         }
         finally
         {
+            // ← Add this
+            var collection = await _db.UserChromaCollections
+                .FirstOrDefaultAsync(x => x.LdapUid == ldapUid);
+
+            if (collection != null)
+            {
+                collection.LastSyncedAt = DateTime.Now;
+                await _db.SaveChangesAsync();
+            }
             // Always stop loader
             await _hub.Clients.User(ldapUid)
                 .SendAsync("Completed");
@@ -257,27 +258,29 @@ public class ChromaService : IChromaService
         if (collection == null)
             return new List<ChromaDoc>();
 
+        // Use lastSyncedAt if available, otherwise fall back to days
+        DateTime cutoff = collection.LastSyncedAt.HasValue
+            ? collection.LastSyncedAt.Value
+            : DateTime.Now.AddDays(-(days ?? LookbackDays));
+
         // Replace with your real Chroma fetch logic
-        return await FetchDocumentsAsync(
-            collection.CollectionId, days);
+        return await FetchDocumentsAsync(collection.CollectionId, cutoff);
     }
 
-    private async Task<List<ChromaDoc>> FetchDocumentsAsync(string collectionId, int? days = null)
+    private async Task<List<ChromaDoc>> FetchDocumentsAsync(string collectionId, DateTime cutoff)
     {
         var client = _http.CreateClient("chroma");
 
-        var docs = await TryPostGetV2Async(client, collectionId, days.Value);
+        var docs = await TryPostGetV2Async(client, collectionId, cutoff);
         if (docs.Any()) return docs;
 
-        docs = await TryGetItemsV2Async(client, collectionId);
-        return docs;
-
+        return await TryGetItemsV2Async(client, collectionId, cutoff);
     }
 
     private async Task<List<ChromaDoc>> TryPostGetV2Async(
      HttpClient client,
      string collectionId,
-     int days = 7)
+     DateTime cutoff)           // ← add parameter
     {
         try
         {
@@ -291,25 +294,17 @@ public class ChromaService : IChromaService
 
             var resp = await client.PostAsync(
                 url,
-                new StringContent(
-                    body,
-                    Encoding.UTF8,
-                    "application/json"));
+                new StringContent(body, Encoding.UTF8, "application/json"));
 
             if (!resp.IsSuccessStatusCode)
                 return new List<ChromaDoc>();
 
             var docs = await ParseResponse(resp);
 
-            var cutoff = DateTime.Now.AddDays(-days);
-
             return docs
-                .Where(x =>
-                    x.ReceivedTime.HasValue &&
-                    x.ReceivedTime.Value >= cutoff)
-                .OrderByDescending(x =>
-                    x.ReceivedTime)
-                .ToList();
+                .Where(x => x.ReceivedTime.HasValue && x.ReceivedTime.Value >= cutoff)
+                .OrderByDescending(x => x.ReceivedTime)
+                .ToList();                              // ← uses passed cutoff now
         }
         catch
         {
@@ -317,19 +312,27 @@ public class ChromaService : IChromaService
         }
     }
 
-    private async Task<List<ChromaDoc>> TryGetItemsV2Async(HttpClient client, string collectionId)
+    private async Task<List<ChromaDoc>> TryGetItemsV2Async(
+    HttpClient client,
+    string collectionId,
+    DateTime cutoff)           // ← add parameter
     {
         try
         {
-            var url =
-                $"{V2Base}/collections/{collectionId}/items?limit=500&offset=0&include=documents&include=metadatas";
+            var url = $"{V2Base}/collections/{collectionId}/items?limit=500&offset=0&include=documents&include=metadatas";
 
             var resp = await client.GetAsync(url);
 
             if (!resp.IsSuccessStatusCode)
                 return new List<ChromaDoc>();
 
-            return await ParseResponse(resp);
+            var parsed = await ParseResponse(resp);
+
+            // ← filter by cutoff here too
+            return parsed
+                .Where(x => x.ReceivedTime.HasValue && x.ReceivedTime.Value >= cutoff)
+                .OrderByDescending(x => x.ReceivedTime)
+                .ToList();
         }
         catch
         {

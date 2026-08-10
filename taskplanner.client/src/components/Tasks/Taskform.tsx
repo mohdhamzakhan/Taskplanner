@@ -360,7 +360,7 @@ const TaskForm: React.FC = () => {
 
                                             const initials = name
                                                 .split(" ")
-                                                .map((x) => x[0])
+                                                .map((x: string[]) => x[0])
                                                 .slice(0, 2)
                                                 .join("")
                                                 .toUpperCase();

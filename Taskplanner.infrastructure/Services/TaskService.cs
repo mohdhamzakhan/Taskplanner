@@ -164,6 +164,13 @@ public class TaskService : ITaskService
         if (dto.Priority.HasValue) task.Priority = dto.Priority.Value;
         if (dto.Department != null) task.Department = dto.Department;
         if (dto.Category != null) task.Category = dto.Category;
+        if (dto.AssigneeLdapUid != null || dto.IsOtherAssignee.HasValue)
+        {
+            task.AssigneeLdapUid = dto.IsOtherAssignee == true ? null : dto.AssigneeLdapUid;
+            task.AssigneeName = dto.IsOtherAssignee == true ? null : dto.AssigneeName;
+            task.IsOtherAssignee = dto.IsOtherAssignee ?? false;
+            task.AssigneeOtherName = dto.IsOtherAssignee == true ? dto.AssigneeOtherName : null;
+        }
 
         // Status change — auto-log a comment
         if (dto.Status.HasValue && dto.Status.Value != task.Status)
@@ -203,15 +210,48 @@ public class TaskService : ITaskService
         return MapToDto(updated);
     }
 
+    //public async Task<TaskDto> DelegateTaskAsync(Guid taskId, DelegateTaskDto dto,
+    //    string delegatingUserUid, string delegatingUserName)
+    //{
+    //    var task = await _repo.GetByIdAsync(taskId) ?? throw new KeyNotFoundException();
+    //    var chain = await _repo.GetDelegationChainAsync(taskId);
+
+    //    var currentAssigneeUid = chain.LastOrDefault()?.ToLdapUid ?? task.AssigneeLdapUid;
+    //    if (currentAssigneeUid != delegatingUserUid)
+    //        throw new UnauthorizedAccessException("Only the current assignee can delegate this task");
+
+    //    await _repo.AddDelegationAsync(new TaskDelegation
+    //    {
+    //        TaskId = taskId,
+    //        FromLdapUid = delegatingUserUid,
+    //        FromName = delegatingUserName,
+    //        ToLdapUid = dto.IsOtherAssignee ? null : dto.ToLdapUid,
+    //        ToName = dto.IsOtherAssignee ? null : dto.ToName,
+    //        IsOtherAssignee = dto.IsOtherAssignee,
+    //        ToOtherName = dto.IsOtherAssignee ? dto.ToOtherName : null,
+    //        ChainLevel = chain.Count + 1,
+    //        Notes = dto.Notes
+    //    });
+
+    //    task.Status = TaskStatus.Delegated;
+    //    await _repo.UpdateAsync(task);
+    //    return MapToDto((await _repo.GetByIdAsync(taskId))!);
+    //}
+
     public async Task<TaskDto> DelegateTaskAsync(Guid taskId, DelegateTaskDto dto,
-        string delegatingUserUid, string delegatingUserName)
+    string delegatingUserUid, string delegatingUserName)
     {
         var task = await _repo.GetByIdAsync(taskId) ?? throw new KeyNotFoundException();
         var chain = await _repo.GetDelegationChainAsync(taskId);
 
         var currentAssigneeUid = chain.LastOrDefault()?.ToLdapUid ?? task.AssigneeLdapUid;
-        if (currentAssigneeUid != delegatingUserUid)
-            throw new UnauthorizedAccessException("Only the current assignee can delegate this task");
+
+        // ── FIX: allow creator to delegate if task is unassigned ──
+        bool isUnassigned = string.IsNullOrEmpty(task.AssigneeLdapUid) && !task.IsOtherAssignee;
+        bool isCreator = task.CreatedByLdapUid == delegatingUserUid;
+
+        if (currentAssigneeUid != delegatingUserUid && !(isCreator && isUnassigned))
+            throw new UnauthorizedAccessException("Only the current assignee or creator (if unassigned) can delegate this task");
 
         await _repo.AddDelegationAsync(new TaskDelegation
         {

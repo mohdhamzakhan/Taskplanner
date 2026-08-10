@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { login } from "../../services/api";
+import { login, getMyChromaCollection, scanLiveAiSuggestions } from "../../services/api";
 import { useAuth } from "../../../hooks/useauth";
+import { useAiScanStore } from "../../stores/useAiScanStore";
 
 const LoginPage: React.FC = () => {
     const [username, setUsername] = useState("");
@@ -11,6 +12,7 @@ const LoginPage: React.FC = () => {
 
     const { setUser } = useAuth();
     const navigate = useNavigate();
+    const { running } = useAiScanStore();
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -21,6 +23,21 @@ const LoginPage: React.FC = () => {
         try {
             const user = await login(username, password);
             setUser(user);
+
+            // Auto-start scan after login if collection exists and not already running
+            if (!running) {
+                try {
+                    const collection = await getMyChromaCollection();
+                    if (collection) {
+                        const savedDays = localStorage.getItem("ai_scan_days");
+                        const days = savedDays ? Number(savedDays) : 1;
+                        await scanLiveAiSuggestions(days);
+                    }
+                } catch {
+                    // No collection yet, skip silently
+                }
+            }
+
             navigate("/");
         } catch {
             setError("Invalid username or password. Please try again.");

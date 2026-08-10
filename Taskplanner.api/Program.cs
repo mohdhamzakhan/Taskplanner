@@ -4,7 +4,6 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
-using Microsoft.OpenApi;
 using Microsoft.OpenApi.Models;
 using System.Data;
 using System.Text;
@@ -52,13 +51,12 @@ builder.Services
         {
             OnMessageReceived = context =>
             {
-                var accessToken =
-                    context.Request.Query["access_token"];
+                var accessToken = context.Request.Query["access_token"];
 
-                var path = context.HttpContext.Request.Path;
+                var path = context.HttpContext.Request.Path.Value ?? "";
 
-                if (!string.IsNullOrEmpty(accessToken) &&
-                    path.StartsWithSegments("/hubs/ai"))
+                if (!string.IsNullOrWhiteSpace(accessToken) &&
+                    path.Contains("/hubs/ai"))
                 {
                     context.Token = accessToken;
                 }
@@ -117,6 +115,7 @@ builder.Services.AddCors(options =>
 
 // ── SignalR ───────────────────────────────────────────────────
 builder.Services.AddSingleton<IUserIdProvider, CustomUserIdProvider>();
+//builder.Services.AddSingleton<IUserIdProvider, NameIdentifierUserIdProvider>();
 builder.Services.AddSignalR();
 
 builder.Services.AddControllers()
@@ -163,6 +162,7 @@ builder.Services.AddSwaggerGen(c =>
 });
 
 
+
 // ─────────────────────────────────────────────────────────────
 var app = builder.Build();
 
@@ -173,12 +173,13 @@ using (var scope = app.Services.CreateScope())
     db.Database.Migrate();
 }
 
-if (app.Environment.IsDevelopment())
+if (app.Environment.IsDevelopment() || app.Environment.IsProduction())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
 }
 
+app.UseRouting();
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();

@@ -1,6 +1,7 @@
-import React, { useEffect, useRef } from "react";
+﻿import React, { useEffect, useRef } from "react";
 import * as signalR from "@microsoft/signalr";
 import { useAiScanStore } from "../stores/useAiScanStore";
+import { getMyChromaCollection, scanLiveAiSuggestions } from "../services/api";  // ← add imports
 
 const AiScanProvider = ({ children }: any) => {
     const ref = useRef<signalR.HubConnection | null>(null);
@@ -11,7 +12,8 @@ const AiScanProvider = ({ children }: any) => {
         start,
         update,
         stop,
-        addSuggestion
+        addSuggestion,
+        running              // ← add this
     } = useAiScanStore();
 
     useEffect(() => {
@@ -20,12 +22,14 @@ const AiScanProvider = ({ children }: any) => {
         const conn = new signalR.HubConnectionBuilder()
             .withUrl(`${BASE_URL}/hubs/ai`, {
                 accessTokenFactory: () => {
-                    const raw =
-                        localStorage.getItem("tp_auth_user");
+                    try {
+                        const raw = localStorage.getItem("tp_auth_user");
+                        if (!raw) return "";
 
-                    return raw
-                        ? JSON.parse(raw).token
-                        : "";
+                        return JSON.parse(raw)?.token ?? "";
+                    } catch {
+                        return "";
+                    }
                 }
             })
             .withAutomaticReconnect()
@@ -43,7 +47,24 @@ const AiScanProvider = ({ children }: any) => {
         });
 
         conn.start()
-            .then(() => setConnected(true))
+            .then(async () => {
+                setConnected(true);
+
+                // ← Auto-start scan after connection if not already running
+                if (!running) {
+                    try {
+                        const collection = await getMyChromaCollection();
+
+                        if (collection) {
+                            const savedDays = localStorage.getItem("ai_scan_days");
+                            const days = savedDays ? Number(savedDays) : 1;
+                            await scanLiveAiSuggestions(days);
+                        }
+                    } catch {
+                        // No collection registered yet, skip silently
+                    }
+                }
+            })
             .catch(() => setConnected(false));
 
         ref.current = conn;

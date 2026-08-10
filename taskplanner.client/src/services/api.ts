@@ -51,6 +51,7 @@ api.interceptors.response.use(
 // ── Auth ──────────────────────────────────────────────────────
 export const login = async (username: string, password: string): Promise<AuthUser> => {
     const { data } = await api.post('/api/auth/login', { username, password });
+    console.log(data)
     return {
         uid: data.uid,
         displayName: data.displayName,
@@ -130,8 +131,10 @@ export const acceptAiSuggestion = async (payload: {
     department?: string;
     sourceDocumentId?: string;
     deadline?: string;
+    followUpDate?: string
     assigneeLdapUid?: string;
     assigneeName?: string;
+    isOtherAssignee?: boolean;
 }): Promise<Task> => {
     const { data } = await api.post('/api/chroma/suggestions/accept', payload);
     return data;

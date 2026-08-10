@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState } from 'react';
+﻿import React, { createContext, useContext, useState } from 'react';
 import {
     AuthUser
 } from '../src/types';
@@ -24,7 +24,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setUserState(u);
     };
 
-    // Clears storage only � navigation handled by <PrivateLayout>
+    // Clears storage only — navigation handled by <PrivateLayout>
     const logout = () => {
         clearUser();
         setUserState(null);
