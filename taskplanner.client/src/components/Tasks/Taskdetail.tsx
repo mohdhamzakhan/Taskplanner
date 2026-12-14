@@ -112,20 +112,12 @@ const TaskDetail: React.FC = () => {
     const lastDelegate =
         task.delegationChain[task.delegationChain.length - 1];
 
-    const effectiveAssignee =
-        task.delegationChain.length > 0
-            ? lastDelegate.displayToName
-            : task.displayAssigneeName;
-
-    const isCurrentAssignee =
-        user?.uid === task.assigneeLdapUid ||
-        user?.displayName === effectiveAssignee;  // ← comparing displayName to effectiveAssignee
-
+    const effectiveAssignee = task.displayAssigneeName;
+    const isCurrentAssignee = !!user && user.uid === task.assigneeLdapUid;
     const canDelegate =
-        isCurrentAssignee &&
+        (isCreator || isCurrentAssignee) &&
         !["Completed", "Cancelled"].includes(task.status);
-
-    const canEdit = isCreator;
+    const canEdit = isCreator || isCurrentAssignee;
 
     console.log({
         userUid: user?.uid,
@@ -656,7 +648,7 @@ const TaskDetail: React.FC = () => {
             {showChain && (
                 <DelegationChainModal
                     chain={task.delegationChain}
-                    originalAssigneeName={task.displayAssigneeName}
+                    originalAssigneeName={task.createdByName}
                     onClose={() => setShowChain(false)}
                 />
             )}

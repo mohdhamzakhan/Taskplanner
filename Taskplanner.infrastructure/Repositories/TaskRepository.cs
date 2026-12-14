@@ -57,11 +57,7 @@ public class TaskRepository : ITaskRepository
 
         if (filter.View == "assigned")
         {
-            query = query.Where(t =>
-                t.AssigneeLdapUid == currentUserUid
-                ||
-                t.Delegations.Any(d =>
-                    d.ToLdapUid == currentUserUid));
+            query = query.Where(t => t.AssigneeLdapUid == currentUserUid);
         }
 
         // ====================================
@@ -268,8 +264,14 @@ public class TaskRepository : ITaskRepository
 
     public async Task<TaskWatcher> AddWatcherAsync(TaskWatcher watcher)
     {
-        var exists = await _db.TaskWatchers.AnyAsync(w => w.TaskId == watcher.TaskId && w.LdapUid == watcher.LdapUid);
-        if (!exists) { _db.TaskWatchers.Add(watcher); await _db.SaveChangesAsync(); }
+        var count = await _db.TaskWatchers.CountAsync(w =>
+            w.TaskId == watcher.TaskId && w.LdapUid == watcher.LdapUid);
+
+        if (count == 0)
+        {
+            _db.TaskWatchers.Add(watcher);
+            await _db.SaveChangesAsync();
+        }
         return watcher;
     }
 

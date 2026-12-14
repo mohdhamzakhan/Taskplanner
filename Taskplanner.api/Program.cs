@@ -100,15 +100,15 @@ builder.Services.AddHangfire(config => config
         })));
 builder.Services.AddHangfireServer();
 
-// ── CORS ───────────────────────────────────────────────────
+// ── CORS ─────────────────────────────────────────────
 builder.Services.AddCors(options =>
 {
-    options.AddDefaultPolicy(policy =>
+    options.AddPolicy("TaskPlannerCors", policy =>
     {
         policy
             .SetIsOriginAllowed(_ => true)
-            .AllowAnyHeader()
             .AllowAnyMethod()
+            .AllowAnyHeader()
             .AllowCredentials();
     });
 });
@@ -180,7 +180,7 @@ if (app.Environment.IsDevelopment() || app.Environment.IsProduction())
 }
 
 app.UseRouting();
-app.UseCors();
+app.UseCors("TaskPlannerCors");
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseHangfireDashboard("/hangfire");

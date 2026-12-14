@@ -239,19 +239,21 @@ public class TaskService : ITaskService
     //}
 
     public async Task<TaskDto> DelegateTaskAsync(Guid taskId, DelegateTaskDto dto,
-    string delegatingUserUid, string delegatingUserName)
+     string delegatingUserUid, string delegatingUserName)
     {
         var task = await _repo.GetByIdAsync(taskId) ?? throw new KeyNotFoundException();
         var chain = await _repo.GetDelegationChainAsync(taskId);
 
-        var currentAssigneeUid = chain.LastOrDefault()?.ToLdapUid ?? task.AssigneeLdapUid;
+        bool isOwner = string.Equals(task.CreatedByLdapUid, delegatingUserUid,
+            StringComparison.OrdinalIgnoreCase);
+        bool isAssignee = string.Equals(task.AssigneeLdapUid, delegatingUserUid,
+            StringComparison.OrdinalIgnoreCase);
 
-        // ── FIX: allow creator to delegate if task is unassigned ──
-        bool isUnassigned = string.IsNullOrEmpty(task.AssigneeLdapUid) && !task.IsOtherAssignee;
-        bool isCreator = task.CreatedByLdapUid == delegatingUserUid;
+        if (!isOwner && !isAssignee)
+            throw new UnauthorizedAccessException("Only the task owner or current assignee can delegate this task");
 
-        if (currentAssigneeUid != delegatingUserUid && !(isCreator && isUnassigned))
-            throw new UnauthorizedAccessException("Only the current assignee or creator (if unassigned) can delegate this task");
+        if (task.Status is TaskStatus.Completed or TaskStatus.Cancelled)
+            throw new UnauthorizedAccessException("Completed or cancelled tasks cannot be delegated");
 
         await _repo.AddDelegationAsync(new TaskDelegation
         {
@@ -266,8 +268,20 @@ public class TaskService : ITaskService
             Notes = dto.Notes
         });
 
+        task.AssigneeLdapUid = dto.IsOtherAssignee ? null : dto.ToLdapUid;
+        task.AssigneeName = dto.IsOtherAssignee ? null : dto.ToName;
+        task.IsOtherAssignee = dto.IsOtherAssignee;
+        task.AssigneeOtherName = dto.IsOtherAssignee ? dto.ToOtherName : null;
         task.Status = TaskStatus.Delegated;
         await _repo.UpdateAsync(task);
+
+        await _repo.AddWatcherAsync(new TaskWatcher
+        {
+            TaskId = taskId,
+            LdapUid = delegatingUserUid,
+            DisplayName = delegatingUserName
+        });
+
         return MapToDto((await _repo.GetByIdAsync(taskId))!);
     }
 

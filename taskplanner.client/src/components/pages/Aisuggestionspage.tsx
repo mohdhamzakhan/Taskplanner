@@ -60,6 +60,21 @@ const AiSuggestionsPage: React.FC = () => {
         return saved ? new Set<string>(JSON.parse(saved)) : new Set<string>();
     });
 
+    // Add near your other localStorage-backed state
+    const [persistedSuggestions, setPersistedSuggestions] = useState<AiTaskSuggestion[]>(() => {
+        const saved = localStorage.getItem("ai_suggestions");
+        return saved ? JSON.parse(saved) : [];
+    });
+
+    // Whenever the store gets fresh suggestions (e.g. after a scan completes), save them
+    React.useEffect(() => {
+        if (suggestions && suggestions.length > 0) {
+            setPersistedSuggestions(suggestions);
+            localStorage.setItem("ai_suggestions", JSON.stringify(suggestions));
+        }
+    }, [suggestions]);
+
+
     const [deadlines, setDeadlines] = useState<Record<string, string>>({});
 
     const [regForm, setRegForm] =
@@ -72,6 +87,9 @@ const AiSuggestionsPage: React.FC = () => {
     React.useEffect(() => {
         loadCollection();
     }, []);
+
+    // Use this everywhere instead of the raw `suggestions` from the store
+    const effectiveSuggestions = suggestions.length > 0 ? suggestions : persistedSuggestions;
 
     const loadCollection = async () => {
         try {
@@ -181,21 +199,15 @@ const AiSuggestionsPage: React.FC = () => {
                 100
             );
 
-    const stats =
-        useMemo(
-            () => ({
-                open: suggestions.filter((s) => !accepted.has(s.sourceDocumentId)).length,
-                created:
-                    accepted.size
-            }),
-            [
-                suggestions,
-                accepted,
-                deleted
-            ]
-        );
+    const stats = useMemo(
+        () => ({
+            open: effectiveSuggestions.filter((s) => !accepted.has(s.sourceDocumentId)).length,
+            created: accepted.size
+        }),
+        [effectiveSuggestions, accepted, deleted]
+    );
 
-    const visibleSuggestions = suggestions.filter(item => !deleted.has(item.sourceDocumentId));
+    const visibleSuggestions = effectiveSuggestions.filter(item => !deleted.has(item.sourceDocumentId));
 
     return (
         <div className="mx-auto max-w-7xl space-y-6 pb-10">
@@ -561,8 +573,7 @@ const AiSuggestionsPage: React.FC = () => {
 
             {!running &&
                 /* Change 'suggestions.length' to 'visibleSuggestions.length' */
-                visibleSuggestions.length ===
-                0 &&
+                visibleSuggestions.length === 0 &&
                 collection && (
                     <section className="rounded-[30px] border border-dashed border-slate-300 bg-white px-6 py-20 text-center shadow-sm">
                         <div className="text-6xl">

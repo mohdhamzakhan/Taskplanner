@@ -78,7 +78,10 @@ public class TasksController : ControllerBase
             return Ok(task);
         }
         catch (KeyNotFoundException) { return NotFound(); }
-        catch (UnauthorizedAccessException) { return Forbid(); }
+        catch (UnauthorizedAccessException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
+        }
     }
 
     // GET /api/tasks/dashboard
