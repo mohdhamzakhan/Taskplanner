@@ -64,7 +64,8 @@ builder.Services
                 return Task.CompletedTask;
             }
         };
-    });
+    })
+    .AddNegotiate();
 
 builder.Services.AddAuthorization();
 

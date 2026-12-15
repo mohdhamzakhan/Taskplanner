@@ -15,6 +15,7 @@ public class AppDbContext : DbContext
     public DbSet<TaskAlert> TaskAlerts => Set<TaskAlert>();
     public DbSet<TaskComment> TaskComments => Set<TaskComment>();
     public DbSet<TaskWatcher> TaskWatchers => Set<TaskWatcher>();
+    public DbSet<TaskMilestone> TaskMilestones => Set<TaskMilestone>();
     public DbSet<UserChromaCollection> UserChromaCollections => Set<UserChromaCollection>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -135,6 +136,19 @@ public class AppDbContext : DbContext
             e.Property(c => c.RegisteredAt).HasColumnName("REGISTERED_AT");
             e.Property(c => c.LastSyncedAt).HasColumnName("LAST_SYNCED_AT");
             e.HasIndex(c => c.LdapUid).IsUnique();
+        });
+
+        modelBuilder.Entity<TaskMilestone>(e =>
+        {
+            e.ToTable("TP_TASKMILESTONE");
+            e.HasKey(m => m.MilestoneId);
+            e.Property(m => m.MilestoneId).HasColumnName("MILESTONE_ID").HasColumnType("RAW(16)");
+            e.Property(m => m.TaskId).HasColumnName("TASK_ID").HasColumnType("RAW(16)");
+            e.Property(m => m.Title).HasColumnName("TITLE").HasMaxLength(300);
+            e.Property(m => m.TargetDate).HasColumnName("TARGET_DATE");
+            e.Property(m => m.CompletedAt).HasColumnName("COMPLETED_AT");
+            e.HasOne<PlannerTask>().WithMany().HasForeignKey(m => m.TaskId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

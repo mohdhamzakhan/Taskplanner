@@ -8,7 +8,7 @@ import {
 
 const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5022';
 
-const api = axios.create({ baseURL: BASE_URL });
+export const api = axios.create({ baseURL: BASE_URL });
 
 // ── Storage helpers ───────────────────────────────────────────
 const STORAGE_KEY = 'tp_auth_user';

@@ -48,7 +48,7 @@ public class TasksController : ControllerBase
     {
         try
         {
-            var task = await _taskService.UpdateTaskAsync(id, dto, CurrentUid,CurrentUid);
+            var task = await _taskService.UpdateTaskAsync(id, dto, CurrentUid, CurrentName);
             return Ok(task);
         }
         catch (KeyNotFoundException) { return NotFound(); }
@@ -83,19 +83,26 @@ public class TasksController : ControllerBase
             return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
         }
     }
-
+    [HttpPost("{id:guid}/comments")]
+    public async Task<IActionResult> AddComment(Guid id, [FromBody] AddCommentDto dto)
+    {
+        if (string.IsNullOrWhiteSpace(dto.Content))
+            return BadRequest(new { message = "Comment is empty" });
+        try
+        {
+            return Ok(await _taskService.AddCommentAsync(id, dto, CurrentUid, CurrentName));
+        }
+        catch (KeyNotFoundException) { return NotFound(); }
+        catch (UnauthorizedAccessException ex) { return StatusCode(403, new { message = ex.Message }); }
+    }
     // GET /api/tasks/dashboard
     [HttpGet("dashboard")]
     public async Task<ActionResult<DashboardStatsDto>> GetDashboardStats(
      [FromQuery] string? assigneeLdapUid = null,
      [FromQuery] string? department = null)
     {
-        return Ok(
-            await _taskService.GetDashboardStatsAsync(
-                assigneeLdapUid,
-                department
-            )
-        );
+        var uid = string.IsNullOrWhiteSpace(assigneeLdapUid) ? CurrentUid : assigneeLdapUid;
+        return Ok(await _taskService.GetDashboardStatsAsync(uid, department));
     }
     [HttpPost("{id:guid}/watchers")]
     public async Task<IActionResult> AddWatcher(

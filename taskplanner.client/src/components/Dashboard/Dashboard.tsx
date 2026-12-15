@@ -85,7 +85,7 @@ const Dashboard: React.FC = () => {
         setTaskLoading(true);
 
         try {
-            const filter: any = { page: 1, pageSize: 50 };
+            const filter: any = { page: 1, pageSize: 50, view: "mine" };
             if (filterUid) filter.assigneeLdapUid = filterUid;
 
             if (type === "Pending") filter.status = "Pending";
@@ -95,6 +95,7 @@ const Dashboard: React.FC = () => {
             }
             if (type === "Overdue") filter.isOverdue = true;
             if (type === "Completed") filter.status = "Completed";
+            if (type === "Delegated") filter.status = "Delegated";
 
             if (type === "Due This Week") {
                 filter.datePreset = "thisweek";
@@ -178,7 +179,7 @@ const Dashboard: React.FC = () => {
                                         }}
                                         className="block w-full border-b px-4 py-3 text-left text-sm font-medium text-slate-700 hover:bg-slate-50"
                                     >
-                                        All Assignees
+                                        My Tasks
                                     </button>
                                     {users.filter((u) => u.displayName.toLowerCase().includes(searchUser.toLowerCase())).map((u) => (
                                         <button
@@ -209,7 +210,7 @@ const Dashboard: React.FC = () => {
             </div>
 
             {/* KPI Cards */}
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {/* Total Tasks */}
                 <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
                     <p className="text-sm font-medium text-slate-500">Total Tasks</p>
@@ -242,6 +243,9 @@ const Dashboard: React.FC = () => {
                     color="purple"
                     onClick={() => openCard("Due Next Week")}
                 />
+                <KpiCard title="Delegated" color="purple"
+                    value={stats.byStatus.find(s => s.status === "Delegated")?.count ?? 0}
+                    onClick={() => openCard("Delegated")} />
 
                 <KpiCard
                     title="Completed"          // change label if you want "All Completed"

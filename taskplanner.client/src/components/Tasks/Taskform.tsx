@@ -4,6 +4,8 @@ import type { CreateTaskPayload, TaskPriority } from "../../types";
 import { DEPARTMENTS } from "../../types";
 import { createTask, getUsers } from "../../services/api";
 import AssigneePicker from "../../Common/Assigneepicker";
+import MilestoneFields, { checkMilestones, type MilestoneDraft } from "./MilestoneFields";
+import { api } from "../../services/api";
 
 const priorities: {
     value: TaskPriority;
@@ -30,6 +32,7 @@ const TaskForm: React.FC = () => {
     const [watcherSearch, setWatcherSearch] = useState("");
     const [watcherResults, setWatcherResults] = useState<any[]>([]);
     const [watcherLoading, setWatcherLoading] = useState(false);
+    const [milestones, setMilestones] = useState<MilestoneDraft[]>([]);
 
     const [form, setForm] = useState({
         title: "",
@@ -94,7 +97,8 @@ const TaskForm: React.FC = () => {
 
         if (!form.title.trim()) return setError("Task title is required");
         if (!form.deadline) return setError("Deadline is required");
-
+        const milestoneError = checkMilestones(milestones, form.deadline);
+        if (milestoneError) return setError(milestoneError);
         setError("");
         setLoading(true);
 
@@ -124,6 +128,20 @@ const TaskForm: React.FC = () => {
             };
 
             const res = await createTask(payload);
+
+            // The task exists now, so a milestone failure must not cause it to be created again
+            try {
+                for (const m of milestones) {
+                    await api.post(`/api/tasks/${res.taskId}/milestones`, {
+                        title: m.title,
+                        targetDate: m.targetDate,
+                        done: false,
+                    });
+                }
+            } catch {
+                alert("Task created, but some milestones were not saved. Add them on the task page.");
+            }
+
             navigate(`/tasks/${res.taskId}`);
         } catch (err: any) {
             setError(err?.response?.data?.message || "Failed to create task");
@@ -255,6 +273,12 @@ const TaskForm: React.FC = () => {
                             </div>
                         </div>
                     </div>
+
+                    <MilestoneFields
+                        items={milestones}
+                        deadline={form.deadline}
+                        onChange={setMilestones}
+                    />
 
                     {/* Priority */}
                     <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">

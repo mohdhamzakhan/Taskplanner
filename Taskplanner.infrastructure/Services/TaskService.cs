@@ -107,6 +107,10 @@ public class TaskService : ITaskService
         return MapToDto(created);
     }
 
+    private static bool CanChange(PlannerTask t, string uid) =>
+    string.Equals(t.CreatedByLdapUid, uid, StringComparison.OrdinalIgnoreCase) ||
+    string.Equals(t.AssigneeLdapUid, uid, StringComparison.OrdinalIgnoreCase);
+
     public async Task<TaskDto?> GetTaskAsync(Guid taskId, string requestingUserUid)
     {
         var task = await _repo.GetByIdAsync(taskId);
@@ -171,6 +175,8 @@ public class TaskService : ITaskService
             task.IsOtherAssignee = dto.IsOtherAssignee ?? false;
             task.AssigneeOtherName = dto.IsOtherAssignee == true ? dto.AssigneeOtherName : null;
         }
+        if (!CanChange(task, requestingUserUid))
+            throw new UnauthorizedAccessException("Only the owner or assignee can update this task");
 
         // Status change — auto-log a comment
         if (dto.Status.HasValue && dto.Status.Value != task.Status)
@@ -298,6 +304,15 @@ public class TaskService : ITaskService
             prevStatus = task.Status.ToString();
             task.Status = newStatus;
             await _repo.UpdateAsync(task);
+        }
+
+        if (!CanChange(task, authorUid))
+        {
+            bool watching = task.Watchers.Any(w =>
+                string.Equals(w.LdapUid, authorUid, StringComparison.OrdinalIgnoreCase));
+
+            if (!watching || !string.IsNullOrEmpty(dto.NewStatus))
+                throw new UnauthorizedAccessException("Only the owner or assignee can change the status");
         }
 
         var comment = await _repo.AddCommentAsync(new TaskComment

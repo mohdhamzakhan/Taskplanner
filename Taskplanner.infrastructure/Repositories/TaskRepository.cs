@@ -32,48 +32,43 @@ public class TaskRepository : ITaskRepository
                     d.ChainLevel))
             .Include(t =>
                 t.Watchers)
-            .Where(t =>
-                t.CreatedByLdapUid ==
-                    currentUserUid
-
-                ||
-
-                t.AssigneeLdapUid ==
-                    currentUserUid
-
-                ||
-
-                t.Delegations.Any(d =>
-                    d.ToLdapUid ==
-                    currentUserUid)
-
-                ||
-
-                t.Watchers.Any(w =>
-                    w.LdapUid ==
-                    currentUserUid)
-            )
             .AsQueryable();
-
-        if (filter.View == "assigned")
+        // ====================================
+        // View Filter
+        // ====================================
+        if (filter.View == "mine")
         {
-            query = query.Where(t => t.AssigneeLdapUid == currentUserUid);
+            query = Mine(
+                query,
+                string.IsNullOrWhiteSpace(filter.AssigneeLdapUid)
+                    ? currentUserUid
+                    : filter.AssigneeLdapUid);
         }
-
-        // ====================================
-        // Explicit Assignee Filter
-        // ====================================
-        if (!string.IsNullOrWhiteSpace(
-            filter.AssigneeLdapUid))
+        else
         {
+            // Tasks accessible to the current user
             query = query.Where(t =>
-                t.AssigneeLdapUid ==
-                    filter.AssigneeLdapUid
-                ||
-                t.Delegations.Any(d =>
-                    d.ToLdapUid ==
-                    filter.AssigneeLdapUid));
+                t.CreatedByLdapUid == currentUserUid
+                || t.AssigneeLdapUid == currentUserUid
+                || t.Delegations.Any(d =>
+                    d.ToLdapUid == currentUserUid)
+                || t.Watchers.Any(w =>
+                    w.LdapUid == currentUserUid));
+
+            if (filter.View == "assigned")
+            {
+                query = query.Where(t =>
+                    t.AssigneeLdapUid == currentUserUid);
+            }
+
+            // Explicit Assignee Filter
+            if (!string.IsNullOrWhiteSpace(filter.AssigneeLdapUid))
+            {
+                query = query.Where(t =>
+                    t.AssigneeLdapUid == filter.AssigneeLdapUid);
+            }
         }
+
 
         // ====================================
         // Priority
@@ -259,8 +254,15 @@ public class TaskRepository : ITaskRepository
 
         return count > 0;
     }
-
-    public async Task<TaskComment> AddCommentAsync(TaskComment comment) { _db.TaskComments.Add(comment); await _db.SaveChangesAsync(); return comment; }
+    private static IQueryable<PlannerTask> Mine(IQueryable<PlannerTask> q, string uid) =>
+    q.Where(t => t.AssigneeLdapUid == uid
+              || t.Delegations.Any(d => d.FromLdapUid == uid));
+    public async Task<TaskComment> AddCommentAsync(TaskComment comment) 
+    { 
+        _db.TaskComments.Add(comment); 
+        await _db.SaveChangesAsync(); 
+        return comment; 
+    }
 
     public async Task<TaskWatcher> AddWatcherAsync(TaskWatcher watcher)
     {
@@ -295,16 +297,18 @@ public class TaskRepository : ITaskRepository
         // =====================================================
         // SECURITY / VISIBILITY FILTER
         // =====================================================
-        if (!string.IsNullOrWhiteSpace(userUid))
-        {
-            query = query.Where(t =>
-                t.CreatedByLdapUid == userUid
-                ||
-                t.AssigneeLdapUid == userUid
-                ||
-                t.Delegations.Any(d =>
-                    d.ToLdapUid == userUid));
-        }
+        //if (!string.IsNullOrWhiteSpace(userUid))
+        //{
+        //    query = query.Where(t =>
+        //        t.CreatedByLdapUid == userUid
+        //        ||
+        //        t.AssigneeLdapUid == userUid
+        //        ||
+        //        t.Delegations.Any(d =>
+        //            d.ToLdapUid == userUid));
+        //}
+
+        query = Mine(query, userUid ?? "");
 
         if (!string.IsNullOrWhiteSpace(department))
         {

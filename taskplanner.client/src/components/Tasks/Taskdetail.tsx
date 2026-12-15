@@ -1,6 +1,7 @@
 ﻿import React, { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { format } from "date-fns";
+import Milestones from "./Milestones";
 
 import type {
     Task,
@@ -476,13 +477,20 @@ const TaskDetail: React.FC = () => {
                         />
                     </section>
 
+                    <Milestones
+                        taskId={task.taskId}
+                        deadline={task.deadline}
+                        isOwner={isCreator}
+                        isAssignee={isCurrentAssignee}
+                    />
+
                     {/* Actions */}
                     <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
                         <h3 className="mb-4 text-sm font-semibold uppercase tracking-wide text-slate-500">
                             Quick Actions
                         </h3>
                         <div className="flex flex-wrap gap-2">
-                            {STATUSES.filter(x => x !== task.status).map(status => (
+                            {canEdit && STATUSES.filter(x => x !== task.status).map(status => (
                                 <button
                                     key={status}
                                     disabled={updating}
@@ -601,7 +609,7 @@ const TaskDetail: React.FC = () => {
                                         className="rounded-2xl border border-slate-300 px-4 py-3 text-sm"
                                     >
                                         <option value="">Comment only</option>
-                                        {STATUSES.filter(x => x !== task.status).map(s => (
+                                        {canEdit && STATUSES.filter(x => x !== task.status).map(s => (
                                             <option key={s} value={s}>Change to {s}</option>
                                         ))}
                                     </select>

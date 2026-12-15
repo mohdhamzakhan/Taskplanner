@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using MimeKit;
 using Taskplanner.Core.Interfaces;
+using MailKit;
 
 namespace Taskplanner.Infrastructure.Services;
 

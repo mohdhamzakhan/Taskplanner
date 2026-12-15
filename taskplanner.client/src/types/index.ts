@@ -143,7 +143,7 @@ export interface TaskFilter {
     searchText?: string;
     page?: number;
     pageSize?: number;
-    view?: "all" | "assigned";
+    view?: "all" | "assigned" | "mine";
     isOverdue?: boolean;
     excludeOverdue?: boolean;
 }
