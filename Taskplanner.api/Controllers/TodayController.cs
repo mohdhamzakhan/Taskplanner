@@ -19,56 +19,67 @@ public class TodayController : ControllerBase
 {
     // React application URL
     private const string AppUrl = "http://10.235.20.49:5023";
-
+    private readonly ILogger<TodayController> _logger;
     private readonly AppDbContext _db;
 
-    public TodayController(AppDbContext db)
+    public TodayController(
+    AppDbContext db,
+    ILogger<TodayController> logger)
     {
         _db = db;
+        _logger = logger;
     }
 
     [HttpGet]
     public async Task<IActionResult> Get()
     {
-        // Windows authentication returns DOMAIN\username
-        var uid = (User.Identity?.Name ?? "")
-            .Split('\\')
-            .Last()
-            .ToLowerInvariant();
+        try
+        {
+            // Windows authentication returns DOMAIN\username
+            var uid = (User.Identity?.Name ?? "")
+                .Split('\\')
+                .Last()
+                .ToLowerInvariant();
 
-        if (string.IsNullOrWhiteSpace(uid))
-            return Unauthorized();
+            if (string.IsNullOrWhiteSpace(uid))
+                return Unauthorized();
 
-        var tasks = await _db.Tasks
-            .AsNoTracking()
-            .Where(t =>
-                t.AssigneeLdapUid != null &&
-                t.AssigneeLdapUid.ToLower() == uid)
-            .Where(t =>
-                t.Status == TaskStatus.Pending ||
-                t.Status == TaskStatus.InProgress ||
-                t.Status == TaskStatus.Delegated ||
-                t.Status == TaskStatus.Overdue)
-            .OrderBy(t => t.Deadline)
-            .ToListAsync();
+            var tasks = await _db.Tasks
+                .AsNoTracking()
+                .Where(t =>
+                    t.AssigneeLdapUid != null &&
+                    t.AssigneeLdapUid.ToLower() == uid)
+                .Where(t =>
+                    t.Status == TaskStatus.Pending ||
+                    t.Status == TaskStatus.InProgress ||
+                    t.Status == TaskStatus.Delegated ||
+                    t.Status == TaskStatus.Overdue)
+                .OrderBy(t => t.Deadline)
+                .ToListAsync();
 
-        if (tasks.Count == 0)
-            return NoContent();
+            if (tasks.Count == 0)
+                return NoContent();
 
-        var tomorrow = DateTime.Today.AddDays(1);
+            var tomorrow = DateTime.Today.AddDays(1);
 
-        var found = await (
-            from m in _db.TaskMilestones.AsNoTracking()
-            join t in _db.Tasks on m.TaskId equals t.TaskId
-            where t.AssigneeLdapUid != null && t.AssigneeLdapUid.ToLower() == uid
-                  && m.CompletedAt == null && m.TargetDate < tomorrow
-            orderby m.TargetDate
-            select m).ToListAsync();
+            var found = await (
+                from m in _db.TaskMilestones.AsNoTracking()
+                join t in _db.Tasks on m.TaskId equals t.TaskId
+                where t.AssigneeLdapUid != null && t.AssigneeLdapUid.ToLower() == uid
+                      && m.CompletedAt == null && m.TargetDate < tomorrow
+                orderby m.TargetDate
+                select m).ToListAsync();
 
-        // Keep only milestones on open tasks
-        var milestones = found.Where(m => tasks.Any(t => t.TaskId == m.TaskId)).ToList();
+            // Keep only milestones on open tasks
+            var milestones = found.Where(m => tasks.Any(t => t.TaskId == m.TaskId)).ToList();
 
-        return Content(Render(tasks, milestones), "text/html", Encoding.UTF8);
+            return Content(Render(tasks, milestones), "text/html", Encoding.UTF8);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error loading today's tasks");
+            throw;
+        }
     }
 
     private static string E(string? value)

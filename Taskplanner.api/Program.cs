@@ -4,6 +4,7 @@ using Hangfire.Oracle.Core;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authentication.Negotiate;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Server.IIS;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
@@ -34,14 +35,14 @@ var jwtSecret = builder.Configuration["Jwt:Secret"]
     ?? throw new InvalidOperationException("Jwt:Secret not configured");
 
 builder.Services
-     .AddAuthentication(options =>
-     {
-         options.DefaultAuthenticateScheme =
-             JwtBearerDefaults.AuthenticationScheme;
+    .AddAuthentication(options =>
+    {
+        options.DefaultAuthenticateScheme =
+            JwtBearerDefaults.AuthenticationScheme;
 
-         options.DefaultChallengeScheme =
-             JwtBearerDefaults.AuthenticationScheme;
-     })
+        options.DefaultChallengeScheme =
+            JwtBearerDefaults.AuthenticationScheme;
+    })
     .AddJwtBearer(options =>
     {
         options.TokenValidationParameters = new TokenValidationParameters
@@ -66,7 +67,8 @@ builder.Services
                 var path = context.HttpContext.Request.Path.Value ?? "";
 
                 if (!string.IsNullOrWhiteSpace(accessToken) &&
-                    path.Contains("/hubs/ai"))
+                    path.StartsWith("/hubs/ai",
+                        StringComparison.OrdinalIgnoreCase))
                 {
                     context.Token = accessToken;
                 }
@@ -74,7 +76,7 @@ builder.Services
                 return Task.CompletedTask;
             }
         };
-    }).AddNegotiate();
+    });
 
 builder.Services.AddAuthorization();
 
@@ -176,6 +178,24 @@ builder.Services.Configure<IISServerOptions>(o => o.AutomaticAuthentication = fa
 // ─────────────────────────────────────────────────────────────
 var app = builder.Build();
 
+app.Use(async (context, next) =>
+{
+    try
+    {
+        await next();
+    }
+    catch (Exception ex)
+    {
+        app.Logger.LogError(
+            ex,
+            "API exception. Path: {Path}, User: {User}",
+            context.Request.Path,
+            context.User.Identity?.Name);
+
+        throw;
+    }
+});
+
 // ── Auto-migrate Oracle DB ────────────────────────────────
 using (var scope = app.Services.CreateScope())
 {
@@ -197,7 +217,11 @@ app.UseHangfireDashboard("/hangfire", new DashboardOptions
 {
     Authorization = new[] { new HangfireIpFilter("10.235.21.11") }   // your PC's IPv4 from ipconfig
 });
-app.MapHub<AiSuggestionHub>("/hubs/ai").RequireAuthorization();
+app.MapHub<AiSuggestionHub>("/hubs/ai")
+   .RequireAuthorization(new AuthorizeAttribute
+   {
+       AuthenticationSchemes = JwtBearerDefaults.AuthenticationScheme
+   });
 app.MapControllers();
 
 // ── Register Recurring Jobs ───────────────────────────────
