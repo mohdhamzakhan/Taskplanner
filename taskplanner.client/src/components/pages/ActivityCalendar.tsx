@@ -73,6 +73,35 @@ const ActivityCalendar: React.FC = () => {
     const scoped = visibleRows.filter(r =>
         (!userFilter || r.assigneeLdapUid === userFilter) &&
         (!deptFilter || r.department === deptFilter));
+    const [editingId, setEditingId] = useState<string | null>(null);
+    const [applyOpen, setApplyOpen] = useState(true);
+
+    const startEdit = (r: Row) => {
+        setEditingId(r.activityId);
+        setForm({
+            ...empty,
+            title: r.title, frequency: r.frequency,
+            priority: r.priority ?? "Medium",
+            department: r.department ?? "", category: r.category ?? "",
+            followUpDaysBefore: r.followUpDaysBefore == null ? "" : String(r.followUpDaysBefore),
+            assigneeLdapUid: r.assigneeLdapUid, assigneeName: r.assigneeName,
+            watchers: r.watchers ?? [],
+        });
+        window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+
+    const saveEdit = () => run(async () => {
+        await api.put(`/api/activities/${editingId}`, {
+            title: form.title, priority: form.priority,
+            department: form.department, category: form.category,
+            followUpDaysBefore: form.followUpDaysBefore === "" ? null : Number(form.followUpDaysBefore),
+            assigneeLdapUid: form.assigneeLdapUid, assigneeName: form.assigneeName,
+            watchers: form.watchers, applyToOpenTasks: applyOpen,
+        });
+        setEditingId(null);
+        setForm(empty);
+    });
+
     const startEarly = (activityId: string, date: string) => {
         if (!window.confirm(`Create the task due ${date} now?`)) return;
         run(() => api.post(`/api/activities/${activityId}/create?dueDate=${date}`));
@@ -175,7 +204,7 @@ const ActivityCalendar: React.FC = () => {
                 <div className="flex flex-wrap gap-3">
                     <input className={`${box} flex-1`} placeholder="Activity name" value={form.title}
                         onChange={e => setForm({ ...form, title: e.target.value })} />
-                    <select className={box} value={form.frequency}
+                    <select className={box} value={form.frequency} disabled={!!editingId}
                         onChange={e => setForm({ ...form, frequency: e.target.value })}>
                         <option value="Monthly">Monthly</option>
                         <option value="BiMonthly">Every 2 months</option>
@@ -186,11 +215,11 @@ const ActivityCalendar: React.FC = () => {
                         <option value="SelectedMonths">Selected months</option>
                     </select>
                     <label className="text-sm text-slate-500">First due date{" "}
-                        <input type="date" className={box} value={form.firstDueDate}
+                        <input type="date" className={box} value={form.firstDueDate} disabled={!!editingId}
                             onChange={e => setForm({ ...form, firstDueDate: e.target.value })} />
                     </label>
                 </div>
-                {(form.frequency === "Custom" || form.frequency === "SelectedMonths") && (
+                {!editingId && (form.frequency === "Custom" || form.frequency === "SelectedMonths") && (
                     <div className="flex flex-wrap items-center gap-2">
                         {form.frequency === "Custom" ? (
                             <>
@@ -251,7 +280,20 @@ const ActivityCalendar: React.FC = () => {
                     <WatcherPicker selected={form.watchers}
                         onChange={w => setForm({ ...form, watchers: w })} />
                 </div>
-                <button className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white"
+                {editingId && (
+                    <div className="flex flex-wrap items-center gap-3">
+                        <span className="text-sm font-semibold">Editing this activity. The schedule can't be changed; stop and re-add for that.</span>
+                        <label className="flex items-center gap-2 text-sm text-slate-600">
+                            <input type="checkbox" checked={applyOpen}
+                                onChange={e => setApplyOpen(e.target.checked)} />
+                            Also update open tasks already created
+                        </label>
+                        <button className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white"
+                            onClick={saveEdit}>Save changes</button>
+                        <button className={box} onClick={() => { setEditingId(null); setForm(empty); }}>Cancel</button>
+                    </div>
+                )}
+                <button hidden={!!editingId} className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white"
                     onClick={() => run(async () => {
                         await api.post("/api/activities", {
                             ...form,
@@ -290,6 +332,9 @@ const ActivityCalendar: React.FC = () => {
                                         r.watchers?.length ? `watchers: ${r.watchers.map(w => w.name).join(", ")}` : ""]
                                             .filter(Boolean).join(", ")}
                                     </p>
+                                    {r.canStop && r.isActive && (
+                                        <button className="mr-3 text-xs text-blue-600" onClick={() => startEdit(r)}>Edit</button>
+                                    )}
                                     {!r.isActive ? <span className="text-xs text-slate-400">Stopped</span>
                                         : r.canStop && (
                                             <button className="text-xs text-red-600"

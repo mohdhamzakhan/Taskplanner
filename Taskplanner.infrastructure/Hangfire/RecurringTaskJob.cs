@@ -43,13 +43,16 @@ public class RecurringTaskJob
         return true;
     }
 
+    // Weekly schedules need the day in the name to tell tasks apart
+    public static string TitleFor(RecurringActivity a, DateTime due) =>
+        a.Frequency == "Custom" && a.IntervalUnit == "Weeks"
+            ? $"{a.Title} ({due:dd MMM yyyy})" : $"{a.Title} ({due:MMM yyyy})";
+
     private static PlannerTask Build(RecurringActivity a, DateTime due)
     {
         var task = new PlannerTask
         {
-            // Weekly schedules need the day in the name to tell tasks apart
-            Title = a.Frequency == "Custom" && a.IntervalUnit == "Weeks"
-                ? $"{a.Title} ({due:dd MMM yyyy})" : $"{a.Title} ({due:MMM yyyy})",
+            Title = TitleFor(a, due),
             StartDate = DateTime.Now,
             Deadline = due.AddHours(18),
             Priority = Enum.TryParse<TaskPriority>(a.Priority, out var p) ? p : TaskPriority.Medium,

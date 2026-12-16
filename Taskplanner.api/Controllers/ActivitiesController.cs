@@ -14,6 +14,10 @@ public record NewActivity(string Title, string Frequency, DateTime FirstDueDate,
     string? Department, string? Category, int? FollowUpDaysBefore, string? Priority,
     int? IntervalCount, string? IntervalUnit, string? Months, List<WatcherRef>? Watchers);
 
+public record EditActivity(string Title, string? Priority, string? Department, string? Category,
+    int? FollowUpDaysBefore, string AssigneeLdapUid, string AssigneeName,
+    List<WatcherRef>? Watchers, bool ApplyToOpenTasks);
+
 [ApiController]
 [Authorize]
 [Route("api/activities")]
@@ -100,9 +104,7 @@ public class ActivitiesController : ControllerBase
             months = string.Join(",", picked);
         }
 
-        var watchers = (dto.Watchers ?? new List<WatcherRef>())
-            .Where(w => !string.IsNullOrWhiteSpace(w.Uid))
-            .GroupBy(w => w.Uid.ToLower()).Select(g => g.First()).Take(20).ToList();
+        var watchers = Clean(dto.Watchers);
 
         var priority = string.IsNullOrEmpty(dto.Priority) ? "Medium" : dto.Priority;
         if (!new[] { "Low", "Medium", "High", "Critical" }.Contains(priority))
@@ -146,6 +148,75 @@ public class ActivitiesController : ControllerBase
         var created = await new RecurringTaskJob(_db).CreateNowAsync(a, dueDate);
         return created ? Ok()
             : BadRequest(new { message = "That date isn't a due date of this activity, or its task already exists" });
+    }
+
+    private static List<WatcherRef> Clean(List<WatcherRef>? list) =>
+        (list ?? new List<WatcherRef>()).Where(w => !string.IsNullOrWhiteSpace(w.Uid))
+            .GroupBy(w => w.Uid.ToLower()).Select(g => g.First()).Take(20).ToList();
+
+    // The schedule itself can't be changed (existing tasks are matched to its dates): stop and re-add instead
+    [HttpPut("{id:guid}")]
+    public async Task<IActionResult> Edit(Guid id, EditActivity dto)
+    {
+        var a = await _db.RecurringActivities.FirstOrDefaultAsync(x => x.ActivityId == id);
+        if (a == null) return NotFound();
+        if (a.CreatedByLdapUid != Uid) return StatusCode(403, new { message = "Only the creator can edit it" });
+
+        if (string.IsNullOrWhiteSpace(dto.Title) || string.IsNullOrEmpty(dto.AssigneeLdapUid))
+            return BadRequest(new { message = "Fill in the title and assignee" });
+        var priority = string.IsNullOrEmpty(dto.Priority) ? "Medium" : dto.Priority;
+        if (!new[] { "Low", "Medium", "High", "Critical" }.Contains(priority))
+            return BadRequest(new { message = "Unknown priority" });
+        if (dto.FollowUpDaysBefore is < 0 or > 365)
+            return BadRequest(new { message = "Follow-up days must be between 0 and 365" });
+
+        var oldAssignee = a.AssigneeLdapUid;
+        var watchers = Clean(dto.Watchers);
+
+        a.Title = dto.Title.Trim();
+        a.Priority = priority;
+        a.Department = string.IsNullOrWhiteSpace(dto.Department) ? null : dto.Department;
+        a.Category = string.IsNullOrWhiteSpace(dto.Category) ? null : dto.Category.Trim();
+        a.FollowUpDaysBefore = dto.FollowUpDaysBefore;
+        a.AssigneeLdapUid = dto.AssigneeLdapUid;
+        a.AssigneeName = dto.AssigneeName;
+        a.Watchers = watchers.Count == 0 ? null : System.Text.Json.JsonSerializer.Serialize(watchers);
+
+        if (dto.ApplyToOpenTasks)
+        {
+            var open = await _db.Tasks.Include(t => t.Watchers)
+                .Where(t => t.RecurringActivityId == id
+                         && t.Status != TaskStatus.Completed && t.Status != TaskStatus.Cancelled)
+                .ToListAsync();
+
+            foreach (var t in open)
+            {
+                var due = t.RecurringDueDate ?? t.Deadline.Date;
+                t.Title = RecurringTaskJob.TitleFor(a, due);
+                t.Priority = Enum.Parse<Taskplanner.core.Enums.TaskPriority>(priority);
+                t.Department = a.Department;
+                t.Category = a.Category;
+                t.FollowUpDate = a.FollowUpDaysBefore.HasValue
+                    ? due.AddDays(-a.FollowUpDaysBefore.Value).AddHours(9) : null;
+
+                // Don't undo a delegation: only move tasks still held by the old assignee
+                if (string.Equals(t.AssigneeLdapUid, oldAssignee, StringComparison.OrdinalIgnoreCase))
+                {
+                    t.AssigneeLdapUid = a.AssigneeLdapUid;
+                    t.AssigneeName = a.AssigneeName;
+                }
+
+                foreach (var w in watchers)
+                    if (!t.Watchers.Any(x => string.Equals(x.LdapUid, w.Uid, StringComparison.OrdinalIgnoreCase)))
+                        _db.TaskWatchers.Add(new TaskWatcher
+                        { TaskId = t.TaskId, LdapUid = w.Uid, DisplayName = w.Name });
+
+                t.UpdatedAt = DateTime.Now;
+            }
+        }
+
+        await _db.SaveChangesAsync();
+        return Ok();
     }
 
     [HttpPut("{id:guid}/stop")]
