@@ -3,6 +3,7 @@ using Hangfire.Dashboard;
 using Hangfire.Oracle.Core;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authentication.Negotiate;
 using Microsoft.AspNetCore.Server.IIS;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
@@ -33,7 +34,14 @@ var jwtSecret = builder.Configuration["Jwt:Secret"]
     ?? throw new InvalidOperationException("Jwt:Secret not configured");
 
 builder.Services
-    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+     .AddAuthentication(options =>
+     {
+         options.DefaultAuthenticateScheme =
+             JwtBearerDefaults.AuthenticationScheme;
+
+         options.DefaultChallengeScheme =
+             JwtBearerDefaults.AuthenticationScheme;
+     })
     .AddJwtBearer(options =>
     {
         options.TokenValidationParameters = new TokenValidationParameters
@@ -66,7 +74,7 @@ builder.Services
                 return Task.CompletedTask;
             }
         };
-    });
+    }).AddNegotiate();
 
 builder.Services.AddAuthorization();
 
@@ -229,7 +237,7 @@ public class HangfireWindowsFilter : IDashboardAsyncAuthorizationFilter
     public async Task<bool> AuthorizeAsync(DashboardContext context)
     {
         var http = context.GetHttpContext();
-        var result = await http.AuthenticateAsync(IISServerDefaults.AuthenticationScheme);
+        var result = await http.AuthenticateAsync(NegotiateDefaults.AuthenticationScheme);
 
         if (!result.Succeeded)
         {
