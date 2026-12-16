@@ -7,7 +7,13 @@ export type Department =
     | 'Management'
     | 'Finance'
     | 'Operations'
-    | 'Other';
+    | 'Production-1'
+    | 'Production-2'
+    | 'Quality Assurance'
+    | 'Technical Center'
+    | 'PPC'
+    | 'Procurement'
+    | 'Maintance & Engineering';
 
 export interface LdapUser {
     uid: string;
@@ -199,6 +205,12 @@ export const DEPARTMENTS: Department[] = [
     "Management",
     "Finance",
     "Operations",
-    "Other",
+    "Production-1",
+    "Production-2",
+    "Quality Assurance",
+    "Technical Center",
+    "PPC",
+    "Procurement",
+    "Maintance & Engineering"
 ];
 
