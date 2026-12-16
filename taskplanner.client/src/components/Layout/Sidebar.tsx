@@ -66,6 +66,7 @@ const navItems = [
     {
         to: "/ai-suggestion",
         label: "AI Suggestions",
+        badge: "Upcoming",
         icon: (
             <svg
                 className="h-5 w-5"
@@ -159,7 +160,16 @@ const Sidebar: React.FC = () => {
                         className={navClass}
                     >
                         {item.icon}
-                        <span>{item.label}</span>
+
+                        <span className="flex flex-1 items-center justify-between">
+                            <span>{item.label}</span>
+
+                            {item.badge && (
+                                <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-700 whitespace-nowrap">
+                                    {item.badge}
+                                </span>
+                            )}
+                        </span>
                     </NavLink>
                 ))}
             </nav>

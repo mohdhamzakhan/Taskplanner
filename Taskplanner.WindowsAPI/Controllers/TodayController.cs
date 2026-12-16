@@ -120,27 +120,32 @@ namespace Taskplanner.WindowsAPI.Controllers
 
             var overdue = tasks
                 .Where(t => t.Deadline.Date < today)
+                .OrderBy(t => t.Deadline)
                 .ToList();
 
             var dueToday = tasks
                 .Where(t => t.Deadline.Date == today)
+                .OrderBy(t => t.Deadline)
                 .ToList();
 
             var later = tasks
                 .Where(t => t.Deadline.Date > today)
+                .OrderBy(t => t.Deadline)
                 .ToList();
 
-            var name = E(FormatDisplayName(tasks[0].AssigneeName));
-
-            var noun = tasks.Count == 1 ? "task" : "tasks";
+            var rawName = tasks.FirstOrDefault()?.AssigneeName;
+            var name = string.IsNullOrWhiteSpace(rawName)
+                ? "there"
+                : E(FormatDisplayName(rawName));
 
             var body = new StringBuilder();
 
             Section(body, "Overdue", "late", overdue);
             Section(body, "Due today", "now", dueToday);
-            Section(body, "Coming up", "next", later);
+            Section(body, "Upcoming", "next", later);
+
             MilestoneSection(body, "Overdue milestones", "late",
-        milestones.Where(m => m.TargetDate.Date < today), tasks);
+                milestones.Where(m => m.TargetDate.Date < today), tasks);
             MilestoneSection(body, "Milestones due today", "now",
                 milestones.Where(m => m.TargetDate.Date == today), tasks);
 
@@ -150,20 +155,17 @@ namespace Taskplanner.WindowsAPI.Controllers
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-
 <title>Your tasks for {{{today:dd MMM}}}</title>
-
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
 
 <style>
-
 :root {
     color-scheme: light;
     --bg: #f4f7fc;
     --surface: #ffffff;
     --ink: #17233c;
-    --muted: #718096;
-    --border: #e8edf5;
+    --muted: #64748b;
+    --border: #e2e8f0;
     --blue: #2563eb;
     --red: #dc2626;
     --amber: #d97706;
@@ -176,64 +178,69 @@ namespace Taskplanner.WindowsAPI.Controllers
 }
 
 body {
-    background:
-        radial-gradient(circle at 90% 0%, #e4edff 0, transparent 30%),
-        var(--bg);
+    background: var(--bg);
     color: var(--ink);
-    font: 16px/1.5 'Source Sans 3', 'Segoe UI', sans-serif;
-    padding: 55px 24px;
+    font: 15px/1.5 'Source Sans 3', 'Segoe UI', sans-serif;
+    padding: 24px 28px;
     min-height: 100vh;
 }
 
 main {
-    max-width: 900px;
-    margin: auto;
+    width: 100%;
+    max-width: 1600px;
+    margin: 0 auto;
 }
 
-h1, h2, .day {
+h1, h2 {
     font-family: 'Bricolage Grotesque', 'Segoe UI', sans-serif;
 }
 
 header {
-    margin-bottom: 32px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-bottom: 24px;
 }
 
 .eyebrow {
     color: var(--blue);
     font-size: 12px;
     font-weight: 800;
-    letter-spacing: 1.8px;
-    margin-bottom: 10px;
+    letter-spacing: 1.5px;
+    margin-bottom: 4px;
 }
 
 h1 {
-    font-size: clamp(32px, 5vw, 46px);
+    font-size: clamp(26px, 3vw, 36px);
     line-height: 1.15;
     font-weight: 800;
-    letter-spacing: -1.5px;
+    letter-spacing: -0.8px;
 }
 
 header p {
     color: var(--muted);
-    margin-top: 9px;
-    font-size: 17px;
+    margin-top: 4px;
+    font-size: 15px;
 }
 
 /* Summary cards */
-
 .summary {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: 16px;
-    margin-bottom: 38px;
+    margin-bottom: 28px;
 }
 
 .stat {
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 16px;
-    padding: 20px;
-    box-shadow: 0 4px 16px rgba(30, 50, 90, .035);
+    border-radius: 12px;
+    padding: 16px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
 }
 
 .stat-label {
@@ -244,163 +251,146 @@ header p {
 
 .stat-value {
     font-family: 'Bricolage Grotesque', sans-serif;
-    font-size: 32px;
+    font-size: 28px;
     font-weight: 800;
-    margin-top: 7px;
-    line-height: 1.2;
+    line-height: 1;
 }
+
+.stat.late { border-left: 4px solid var(--red); }
+.stat.now  { border-left: 4px solid var(--amber); }
+.stat.next { border-left: 4px solid var(--blue); }
 
 .stat.late .stat-value { color: var(--red); }
-.stat.now .stat-value { color: var(--amber); }
+.stat.now .stat-value  { color: var(--amber); }
 .stat.next .stat-value { color: var(--blue); }
 
-/* Sections */
-
+/* Sections & Tables */
 section {
-    margin-top: 34px;
+    margin-top: 28px;
 }
 
-h2 {
-    font-size: 21px;
-    font-weight: 800;
-    margin-bottom: 15px;
+.section-header {
     display: flex;
     align-items: center;
     gap: 10px;
-}
-
-.late h2 { color: var(--red); }
-.now h2 { color: var(--amber); }
-.next h2 { color: var(--blue); }
-
-/* Task cards */
-
-a.task {
-    display: flex;
-    align-items: center;
-    gap: 18px;
-    background: var(--surface);
-    color: inherit;
-    text-decoration: none;
     margin-bottom: 12px;
-    border: 1px solid var(--border);
-    border-radius: 15px;
-    padding: 19px 20px;
-    box-shadow: 0 3px 12px rgba(30, 50, 90, .035);
-    transition: transform .2s ease, box-shadow .2s ease;
 }
 
-a.task:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 9px 24px rgba(30, 50, 90, .09);
-}
-
-.late a.task { border-left: 4px solid var(--red); }
-.now a.task { border-left: 4px solid var(--amber); }
-.next a.task { border-left: 4px solid var(--blue); }
-
-.date {
-    min-width: 62px;
-    height: 66px;
-    border-radius: 12px;
-    background: #eff5ff;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    color: var(--blue);
-    line-height: 1.1;
-}
-
-.late .date {
-    background: #fff1f0;
-    color: var(--red);
-}
-
-.now .date {
-    background: #fff7e8;
-    color: var(--amber);
-}
-
-.day {
-    font-size: 29px;
+h2 {
+    font-size: 19px;
     font-weight: 800;
 }
 
-.date-month {
+.count-pill {
+    font-size: 12px;
+    font-weight: 700;
+    padding: 2px 9px;
+    border-radius: 999px;
+}
+
+.late h2 { color: var(--red); }
+.late .count-pill { background: #fee2e2; color: var(--red); }
+
+.now h2 { color: var(--amber); }
+.now .count-pill { background: #fef3c7; color: var(--amber); }
+
+.next h2 { color: var(--blue); }
+.next .count-pill { background: #dbeafe; color: var(--blue); }
+
+.table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, .04);
+}
+
+.late .table-wrap { border-top: 3px solid var(--red); }
+.now .table-wrap  { border-top: 3px solid var(--amber); }
+.next .table-wrap { border-top: 3px solid var(--blue); }
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+}
+
+thead th {
+    background: #f8fafc;
+    color: var(--muted);
     font-size: 12px;
     font-weight: 700;
     text-transform: uppercase;
-    margin-top: 4px;
+    letter-spacing: 0.6px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
 }
 
-.task-content {
-    flex: 1;
-    min-width: 0;
+tbody td {
+    padding: 13px 16px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: middle;
 }
 
-.task-title {
-    font-size: 18px;
+tbody tr:last-child td {
+    border-bottom: none;
+}
+
+tbody tr:hover {
+    background: #f8fafc;
+}
+
+.task-link {
+    color: var(--ink);
     font-weight: 700;
-    overflow-wrap: anywhere;
+    text-decoration: none;
 }
 
-.meta {
+.task-link:hover {
+    color: var(--blue);
+    text-decoration: underline;
+}
+
+.date-cell {
+    white-space: nowrap;
+    font-weight: 600;
+}
+
+.late .date-cell { color: var(--red); }
+.now .date-cell  { color: var(--amber); }
+.next .date-cell { color: var(--blue); }
+
+.empty-row {
+    text-align: center;
     color: var(--muted);
-    font-size: 14px;
-    margin-top: 5px;
+    padding: 20px;
+    font-style: italic;
 }
 
-.task-tags {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 7px;
-    margin-top: 10px;
-}
-
+/* Badges */
 .tag {
     display: inline-block;
-    padding: 4px 10px;
+    padding: 3px 10px;
     border-radius: 20px;
     font-size: 12px;
     font-weight: 700;
+    white-space: nowrap;
 }
 
-.status-pending {
-    background: #ecfdf3;
-    color: var(--green);
-}
+.status-pending  { background: #ecfdf3; color: var(--green); }
+.status-progress { background: #eff6ff; color: var(--blue); }
+.status-other    { background: #f1f5f9; color: #475569; }
 
-.status-progress {
-    background: #eff6ff;
-    color: var(--blue);
-}
-
-.status-other {
-    background: #f1f5f9;
-    color: #475569;
-}
-
-.priority-high {
-    background: #fff1f0;
-    color: var(--red);
-}
-
-.priority-medium {
-    background: #fff7e8;
-    color: var(--amber);
-}
-
-.priority-low {
-    background: #eff6ff;
-    color: var(--blue);
-}
+.priority-high   { background: #fff1f0; color: var(--red); }
+.priority-medium { background: #fff7e8; color: var(--amber); }
+.priority-low    { background: #eff6ff; color: var(--blue); }
 
 /* Footer */
-
 footer {
-    margin-top: 38px;
-    padding-top: 24px;
+    margin-top: 32px;
+    padding-top: 20px;
     border-top: 1px solid var(--border);
 }
 
@@ -409,12 +399,11 @@ footer a {
     align-items: center;
     gap: 8px;
     background: var(--blue);
-    color: white;
+    color: #fff;
     text-decoration: none;
-    padding: 12px 22px;
-    border-radius: 10px;
+    padding: 10px 20px;
+    border-radius: 8px;
     font-weight: 700;
-    box-shadow: 0 4px 12px rgba(37, 99, 235, .2);
     transition: background .2s;
 }
 
@@ -422,44 +411,10 @@ footer a:hover {
     background: #1d4ed8;
 }
 
-/* Mobile */
-
-@media(max-width:600px) {
-    body {
-        padding: 28px 15px;
-    }
-
-    .summary {
-        gap: 9px;
-    }
-
-    .stat {
-        padding: 13px 10px;
-    }
-
-    .stat-label {
-        font-size: 12px;
-    }
-
-    .stat-value {
-        font-size: 25px;
-    }
-
-    a.task {
-        gap: 12px;
-        padding: 14px 12px;
-    }
-
-    .date {
-        min-width: 52px;
-        height: 60px;
-    }
-
-    .task-title {
-        font-size: 16px;
-    }
+@media (max-width: 700px) {
+    body { padding: 16px 12px; }
+    .summary { grid-template-columns: 1fr; gap: 10px; }
 }
-
 </style>
 </head>
 
@@ -467,39 +422,32 @@ footer a:hover {
 <main>
 
 <header>
-    <div class="eyebrow">PERSONAL TASK OVERVIEW</div>
-
-    <h1>Hello, {{{name}}}!</h1>
-
-    <p>
-        Here's your task overview for
-        {{{today:dddd, d MMMM}}}.
-    </p>
+    <div>
+        <div class="eyebrow">PERSONAL TASK OVERVIEW</div>
+        <h1>Hello, {{{name}}}!</h1>
+        <p>Here's your task overview for {{{today:dddd, d MMMM}}}.</p>
+    </div>
 </header>
 
 <div class="summary">
     <div class="stat late">
-        <div class="stat-label">Overdue tasks</div>
-        <div class="stat-value">{{{overdue.Count}}}</div>
+        <span class="stat-label">Overdue</span>
+        <span class="stat-value">{{{overdue.Count}}}</span>
     </div>
-
     <div class="stat now">
-        <div class="stat-label">Due today</div>
-        <div class="stat-value">{{{dueToday.Count}}}</div>
+        <span class="stat-label">Due today</span>
+        <span class="stat-value">{{{dueToday.Count}}}</span>
     </div>
-
     <div class="stat next">
-        <div class="stat-label">Upcoming tasks</div>
-        <div class="stat-value">{{{later.Count}}}</div>
+        <span class="stat-label">Upcoming</span>
+        <span class="stat-value">{{{later.Count}}}</span>
     </div>
 </div>
 
 {{{body}}}
 
 <footer>
-    <a href="{{{AppUrl}}}/tasks">
-        Open Task Planner
-    </a>
+    <a href="{{{AppUrl}}}/tasks">Open Task Planner</a>
 </footer>
 
 </main>
@@ -524,17 +472,33 @@ footer a:hover {
         }
 
         private static void Section(
-            StringBuilder html,
-            string heading,
-            string tone,
-            List<PlannerTask> tasks)
+    StringBuilder html,
+    string heading,
+    string tone,
+    List<PlannerTask> tasks)
         {
             if (tasks.Count == 0)
                 return;
 
-            html.Append(
-                $"<section class=\"{tone}\"><h2>{heading} ({tasks.Count})</h2>"
-            );
+            html.Append($$"""
+<section class="{{tone}}">
+    <div class="section-header">
+        <h2>{{E(heading)}}</h2>
+        <span class="count-pill">{{tasks.Count}}</span>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th style="width: 120px;">Due Date</th>
+                    <th>Task</th>
+                    <th style="width: 180px;">Created By</th>
+                    <th style="width: 130px;">Status</th>
+                    <th style="width: 140px;">Priority</th>
+                </tr>
+            </thead>
+            <tbody>
+""");
 
             foreach (var t in tasks)
             {
@@ -559,39 +523,31 @@ footer a:hover {
                     _ => "status-other"
                 };
 
+                var taskUrl = $"{AppUrl}/tasks/{Uri.EscapeDataString(t.TaskId.ToString())}";
+
                 html.Append($$"""
-<a class="task" href="{{AppUrl}}/tasks/{{Uri.EscapeDataString(t.TaskId.ToString())}}">
-
-    <div class="date">
-        <span class="day">{{t.Deadline:dd}}</span>
-        <span class="date-month">{{t.Deadline:MMM}}</span>
-    </div>
-
-    <div class="task-content">
-
-        <div class="task-title">{{E(t.Title)}}</div>
-
-        <div class="meta">
-            Created by {{E(t.CreatedByName)}}
-        </div>
-
-        <div class="task-tags">
-            <span class="tag {{statusClass}}">
-                {{E(status)}}
-            </span>
-
-            <span class="tag {{priorityClass}}">
-                {{E(priority)}} priority
-            </span>
-        </div>
-
-    </div>
-
-</a>
+                <tr>
+                    <td class="date-cell">{{t.Deadline:dd MMM yyyy}}</td>
+                    <td>
+                        <a class="task-link" href="{{taskUrl}}">{{E(t.Title)}}</a>
+                    </td>
+                    <td>{{E(t.CreatedByName)}}</td>
+                    <td>
+                        <span class="tag {{statusClass}}">{{E(status)}}</span>
+                    </td>
+                    <td>
+                        <span class="tag {{priorityClass}}">{{E(priority)}} priority</span>
+                    </td>
+                </tr>
 """);
             }
 
-            html.Append("</section>");
+            html.Append("""
+            </tbody>
+        </table>
+    </div>
+</section>
+""");
         }
 
     }
