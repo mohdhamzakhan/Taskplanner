@@ -1,4 +1,4 @@
-import React from "react";
+﻿import React from "react";
 import { NavLink } from "react-router-dom";
 import { useAuth } from "../../../hooks/useauth";
 
@@ -57,6 +57,11 @@ const navItems = [
                 <line x1="8" y1="12" x2="16" y2="12" />
             </svg>
         ),
+    },
+    {
+        to: "/calendar",
+        label: "Activity Calendar",
+        icon: <span>📅</span>
     },
     {
         to: "/ai-suggestion",

@@ -1,11 +1,15 @@
 ﻿using Hangfire;
+using Hangfire.Dashboard;
 using Hangfire.Oracle.Core;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Server.IIS;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using System.Data;
+using System.Net;
 using System.Text;
 using System.Text.Json.Serialization;
 using Taskplanner.Core.Interfaces;
@@ -42,9 +46,8 @@ builder.Services
             ValidIssuer = "TaskPlanner",
             ValidAudience = "TaskPlannerApp",
 
-            IssuerSigningKey =
-                new SymmetricSecurityKey(
-                    Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Secret"]?? "YourSuperSecretKeyHereMustBe32CharactersLong!!"))
+            IssuerSigningKey = new SymmetricSecurityKey(
+                Encoding.UTF8.GetBytes(jwtSecret))
         };
 
         options.Events = new JwtBearerEvents
@@ -52,7 +55,6 @@ builder.Services
             OnMessageReceived = context =>
             {
                 var accessToken = context.Request.Query["access_token"];
-
                 var path = context.HttpContext.Request.Path.Value ?? "";
 
                 if (!string.IsNullOrWhiteSpace(accessToken) &&
@@ -64,8 +66,7 @@ builder.Services
                 return Task.CompletedTask;
             }
         };
-    })
-    .AddNegotiate();
+    });
 
 builder.Services.AddAuthorization();
 
@@ -162,7 +163,7 @@ builder.Services.AddSwaggerGen(c =>
     });
 });
 
-
+builder.Services.Configure<IISServerOptions>(o => o.AutomaticAuthentication = false);
 
 // ─────────────────────────────────────────────────────────────
 var app = builder.Build();
@@ -184,7 +185,10 @@ app.UseRouting();
 app.UseCors("TaskPlannerCors");
 app.UseAuthentication();
 app.UseAuthorization();
-app.UseHangfireDashboard("/hangfire");
+app.UseHangfireDashboard("/hangfire", new DashboardOptions
+{
+    Authorization = new[] { new HangfireIpFilter("10.235.21.11") }   // your PC's IPv4 from ipconfig
+});
 app.MapHub<AiSuggestionHub>("/hubs/ai").RequireAuthorization();
 app.MapControllers();
 
@@ -203,6 +207,52 @@ RecurringJob.AddOrUpdate<IAlertService>(
     "overdue-check",
     svc => svc.SendOverdueAlertsAsync(),
     "0 9 * * *");  // 9:00 AM daily
+RecurringJob.AddOrUpdate<Taskplanner.Infrastructure.Hangfire.MilestoneAlertService>(
+    "milestone-due-today",
+    job => job.SendDueTodayAsync(),
+    "0 8 * * *",
+    new RecurringJobOptions { TimeZone = TimeZoneInfo.Local });
+RecurringJob.AddOrUpdate<Taskplanner.Infrastructure.Hangfire.RecurringTaskJob>(
+    "create-recurring-tasks",
+    job => job.RunAsync(),
+    "0 6 * * *",
+    new RecurringJobOptions { TimeZone = TimeZoneInfo.Local });
 
 app.Run();
 
+public class HangfireWindowsFilter : IDashboardAsyncAuthorizationFilter
+{
+    private readonly HashSet<string> _admins;
+    public HangfireWindowsFilter(params string[] admins) =>
+        _admins = new(admins, StringComparer.OrdinalIgnoreCase);
+
+    public async Task<bool> AuthorizeAsync(DashboardContext context)
+    {
+        var http = context.GetHttpContext();
+        var result = await http.AuthenticateAsync(IISServerDefaults.AuthenticationScheme);
+
+        if (!result.Succeeded)
+        {
+            await http.ChallengeAsync(IISServerDefaults.AuthenticationScheme);
+            return false;
+        }
+
+        // DOMAIN\username becomes just username
+        var name = (result.Principal?.Identity?.Name ?? "").Split('\\').Last();
+        return _admins.Contains(name);
+    }
+}
+public class HangfireIpFilter : IDashboardAuthorizationFilter
+{
+    private readonly HashSet<string> _allowed;
+    public HangfireIpFilter(params string[] allowed) => _allowed = new(allowed);
+
+    public bool Authorize(DashboardContext context)
+    {
+        var ip = context.GetHttpContext().Connection.RemoteIpAddress;
+        if (ip == null) return false;
+        if (IPAddress.IsLoopback(ip)) return true;
+        if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+        return _allowed.Contains(ip.ToString());
+    }
+}

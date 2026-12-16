@@ -5,102 +5,95 @@ using Microsoft.EntityFrameworkCore;
 using Taskplanner.Core.Entities;
 using Taskplanner.Infrastructure.Data;
 
-namespace Taskplanner.API.Controllers
+namespace Taskplanner.API.Controllers;
+
+public record NewMilestone(string Title, DateTime TargetDate, DateTime Deadline);
+public record MilestoneChange(string? Status, string? AssigneeLdapUid, string? AssigneeName);
+
+// There is deliberately no DELETE: cancel a milestone instead
+[ApiController]
+[Authorize]
+[Route("api/tasks/{taskId:guid}/milestones")]
+public class MilestonesController : ControllerBase
 {
-    public record MilestoneDto(string Title, DateTime TargetDate, bool Done);
+    private static readonly string[] Statuses = { "Pending", "InProgress", "Completed", "Cancelled" };
+    private readonly AppDbContext _db;
+    public MilestonesController(AppDbContext db) => _db = db;
 
-    [ApiController]
-    [Authorize]
-    [Route("api/tasks/{taskId:guid}/milestones")]
-    public class MilestonesController : ControllerBase
+    private string Uid => User.FindFirstValue("uid") ?? "";
+    private bool Me(string? a) => string.Equals(a, Uid, StringComparison.OrdinalIgnoreCase);
+    private ObjectResult Denied() => StatusCode(403, new { message = "You can't change this milestone" });
+
+    private Task<PlannerTask?> FindTask(Guid id) =>
+        _db.Tasks.Include(t => t.Watchers).FirstOrDefaultAsync(t => t.TaskId == id);
+
+    private bool Manages(PlannerTask t) => Me(t.CreatedByLdapUid) || Me(t.AssigneeLdapUid);
+
+    [HttpGet]
+    public async Task<IActionResult> List(Guid taskId)
     {
-        private readonly AppDbContext _db;
-        public MilestonesController(AppDbContext db) => _db = db;
+        var task = await FindTask(taskId);
+        if (task == null) return NotFound();
+        if (!Manages(task) && !task.Watchers.Any(w => Me(w.LdapUid))) return Denied();
 
-        private string Uid => User.FindFirstValue("uid") ?? "";
+        return Ok(await _db.TaskMilestones.Where(m => m.TaskId == taskId)
+            .OrderBy(m => m.TargetDate).ToListAsync());
+    }
 
-        private static bool Same(string? a, string b) =>
-            string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+    [HttpPost]
+    public async Task<IActionResult> Add(Guid taskId, NewMilestone dto)
+    {
+        var task = await FindTask(taskId);
+        if (task == null) return NotFound();
+        if (!Manages(task)) return Denied();
+        if (string.IsNullOrWhiteSpace(dto.Title) || dto.Title.Length > 300)
+            return BadRequest(new { message = "Enter a title up to 300 characters" });
+        if (dto.TargetDate.Date > dto.Deadline.Date || dto.Deadline.Date > task.Deadline.Date)
+            return BadRequest(new { message = "Use target date, then milestone deadline, then task deadline" });
 
-        private Task<PlannerTask?> FindTask(Guid id) =>
-            _db.Tasks.Include(t => t.Watchers).FirstOrDefaultAsync(t => t.TaskId == id);
-
-        private bool CanEdit(PlannerTask t) =>
-            Same(t.CreatedByLdapUid, Uid) || Same(t.AssigneeLdapUid, Uid);
-
-        private ObjectResult Denied(string message) => StatusCode(403, new { message });
-
-        private string? Check(MilestoneDto dto, PlannerTask task)
+        _db.TaskMilestones.Add(new TaskMilestone
         {
-            if (string.IsNullOrWhiteSpace(dto.Title)) return "Enter a milestone title";
-            if (dto.Title.Length > 300) return "Title is too long (300 characters max)";
-            if (dto.TargetDate.Date > task.Deadline.Date) return "Target date is after the task deadline";
-            return null;
-        }
+            TaskId = taskId,
+            Title = dto.Title.Trim(),
+            TargetDate = dto.TargetDate.Date,
+            Deadline = dto.Deadline.Date
+        });
+        await _db.SaveChangesAsync();
+        return Ok();
+    }
 
-        [HttpGet]
-        public async Task<IActionResult> List(Guid taskId)
+    [HttpPut("{id:guid}")]
+    public async Task<IActionResult> Change(Guid taskId, Guid id, MilestoneChange dto)
+    {
+        var task = await FindTask(taskId);
+        var item = await _db.TaskMilestones
+            .FirstOrDefaultAsync(m => m.MilestoneId == id && m.TaskId == taskId);
+        if (task == null || item == null) return NotFound();
+        if (!Manages(task) && !Me(item.AssigneeLdapUid)) return Denied();
+
+        if (!string.IsNullOrEmpty(dto.AssigneeLdapUid))
         {
-            var task = await FindTask(taskId);
-            if (task == null) return NotFound();
-            if (!CanEdit(task) && !task.Watchers.Any(w => Same(w.LdapUid, Uid)))
-                return Denied("You don't have access to this task");
-
-            return Ok(await _db.TaskMilestones
-                .Where(m => m.TaskId == taskId)
-                .OrderBy(m => m.TargetDate)
-                .ToListAsync());
+            item.AssigneeLdapUid = dto.AssigneeLdapUid;
+            item.AssigneeName = dto.AssigneeName;
+            item.Status = "Delegated";
+            item.CompletedAt = null;
+            // Watching lets the new person find the task
+            if (!task.Watchers.Any(w => w.LdapUid == dto.AssigneeLdapUid))
+                _db.TaskWatchers.Add(new TaskWatcher
+                {
+                    TaskId = taskId,
+                    LdapUid = dto.AssigneeLdapUid,
+                    DisplayName = dto.AssigneeName ?? dto.AssigneeLdapUid
+                });
         }
-
-        [HttpPost]
-        public async Task<IActionResult> Add(Guid taskId, MilestoneDto dto)
+        else if (Statuses.Contains(dto.Status))
         {
-            var task = await FindTask(taskId);
-            if (task == null) return NotFound();
-            if (!CanEdit(task)) return Denied("Only the owner or assignee can add milestones");
-            if (Check(dto, task) is { } error) return BadRequest(new { message = error });
-
-            _db.TaskMilestones.Add(new TaskMilestone
-            {
-                TaskId = taskId,
-                Title = dto.Title.Trim(),
-                TargetDate = dto.TargetDate.Date
-            });
-            await _db.SaveChangesAsync();
-            return Ok();
+            item.Status = dto.Status!;
+            item.CompletedAt = dto.Status is "Completed" or "Cancelled" ? DateTime.Now : null;
         }
+        else return BadRequest(new { message = "Unknown status" });
 
-        [HttpPut("{id:guid}")]
-        public async Task<IActionResult> Update(Guid taskId, Guid id, MilestoneDto dto)
-        {
-            var task = await FindTask(taskId);
-            var item = await _db.TaskMilestones
-                .FirstOrDefaultAsync(m => m.MilestoneId == id && m.TaskId == taskId);
-            if (task == null || item == null) return NotFound();
-            if (!CanEdit(task)) return Denied("Only the owner or assignee can update milestones");
-
-            // Ticking an item off stays possible even if the task deadline was moved earlier
-            if (dto.TargetDate.Date != item.TargetDate.Date && Check(dto, task) is { } error)
-                return BadRequest(new { message = error });
-
-            item.TargetDate = dto.TargetDate.Date;
-            item.CompletedAt = dto.Done ? item.CompletedAt ?? DateTime.Now : null;
-            await _db.SaveChangesAsync();
-            return Ok();
-        }
-
-        [HttpDelete("{id:guid}")]
-        public async Task<IActionResult> Delete(Guid taskId, Guid id)
-        {
-            var task = await FindTask(taskId);
-            var item = await _db.TaskMilestones
-                .FirstOrDefaultAsync(m => m.MilestoneId == id && m.TaskId == taskId);
-            if (task == null || item == null) return NotFound();
-            if (!Same(task.CreatedByLdapUid, Uid)) return Denied("Only the task owner can delete milestones");
-
-            _db.TaskMilestones.Remove(item);
-            await _db.SaveChangesAsync();
-            return NoContent();
-        }
+        await _db.SaveChangesAsync();
+        return Ok();
     }
 }

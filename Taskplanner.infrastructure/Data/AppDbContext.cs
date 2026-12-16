@@ -15,7 +15,8 @@ public class AppDbContext : DbContext
     public DbSet<TaskAlert> TaskAlerts => Set<TaskAlert>();
     public DbSet<TaskComment> TaskComments => Set<TaskComment>();
     public DbSet<TaskWatcher> TaskWatchers => Set<TaskWatcher>();
-    public DbSet<TaskMilestone> TaskMilestones => Set<TaskMilestone>();
+    public DbSet<TaskMilestone> TaskMilestones => Set<TaskMilestone>(); 
+    public DbSet<RecurringActivity> RecurringActivities => Set<RecurringActivity>();
     public DbSet<UserChromaCollection> UserChromaCollections => Set<UserChromaCollection>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -59,6 +60,8 @@ public class AppDbContext : DbContext
             e.Property(t => t.IsAiGenerated).HasColumnName("IS_AI_GENERATED").HasColumnType("NUMBER(1)");
             e.HasMany(t => t.Delegations).WithOne(d => d.Task).HasForeignKey(d => d.TaskId);
             e.HasMany(t => t.Alerts).WithOne(a => a.Task).HasForeignKey(a => a.TaskId);
+            e.Property(t => t.RecurringActivityId).HasColumnName("RECURRING_ACTIVITY_ID").HasColumnType("RAW(16)");
+            e.Property(t => t.RecurringDueDate).HasColumnName("RECURRING_DUE_DATE");
         });
 
         // ── TaskDelegation ───────────────────────────────
@@ -146,9 +149,37 @@ public class AppDbContext : DbContext
             e.Property(m => m.TaskId).HasColumnName("TASK_ID").HasColumnType("RAW(16)");
             e.Property(m => m.Title).HasColumnName("TITLE").HasMaxLength(300);
             e.Property(m => m.TargetDate).HasColumnName("TARGET_DATE");
+            e.Property(m => m.Deadline).HasColumnName("DEADLINE");
+            e.Property(m => m.Status).HasColumnName("STATUS").HasMaxLength(20).HasDefaultValue("Pending");
+            e.Property(m => m.AssigneeLdapUid).HasColumnName("ASSIGNEE_UID").HasMaxLength(200);
+            e.Property(m => m.AssigneeName).HasColumnName("ASSIGNEE_NAME").HasMaxLength(300);
             e.Property(m => m.CompletedAt).HasColumnName("COMPLETED_AT");
             e.HasOne<PlannerTask>().WithMany().HasForeignKey(m => m.TaskId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<RecurringActivity>(e =>
+        {
+            e.ToTable("TP_RECURRINGACTIVITY");
+            e.HasKey(a => a.ActivityId);
+            e.Property(a => a.ActivityId).HasColumnName("ACTIVITY_ID").HasColumnType("RAW(16)");
+            e.Property(a => a.Title).HasColumnName("TITLE").HasMaxLength(300);
+            e.Property(a => a.Frequency).HasColumnName("FREQUENCY").HasMaxLength(20);
+            e.Property(a => a.FirstDueDate).HasColumnName("FIRST_DUE_DATE");
+            e.Property(a => a.AssigneeLdapUid).HasColumnName("ASSIGNEE_UID").HasMaxLength(200);
+            e.Property(a => a.AssigneeName).HasColumnName("ASSIGNEE_NAME").HasMaxLength(300);
+            e.Property(a => a.CreatedByLdapUid).HasColumnName("CREATED_BY_UID").HasMaxLength(200);
+            e.Property(a => a.CreatedByName).HasColumnName("CREATED_BY_NAME").HasMaxLength(300);
+            e.Property(a => a.CreatedAt).HasColumnName("CREATED_AT");
+            e.Property(a => a.IsActive).HasColumnName("IS_ACTIVE").HasColumnType("NUMBER(1)");
+            e.Property(a => a.Department).HasColumnName("DEPARTMENT").HasMaxLength(100);
+            e.Property(a => a.Category).HasColumnName("CATEGORY").HasMaxLength(100);
+            e.Property(a => a.FollowUpDaysBefore).HasColumnName("FOLLOW_UP_DAYS_BEFORE");
+            e.Property(a => a.Priority).HasColumnName("PRIORITY").HasMaxLength(20).HasDefaultValue("Medium");
+            e.Property(a => a.IntervalCount).HasColumnName("INTERVAL_COUNT");
+            e.Property(a => a.IntervalUnit).HasColumnName("INTERVAL_UNIT").HasMaxLength(10);
+            e.Property(a => a.Months).HasColumnName("MONTHS").HasMaxLength(40);
+            e.Property(a => a.Watchers).HasColumnName("WATCHERS").HasMaxLength(2000);
         });
     }
 }

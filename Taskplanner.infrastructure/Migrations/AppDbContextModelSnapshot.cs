@@ -101,6 +101,14 @@ namespace Taskplanner.infrastructure.Migrations
                         .HasColumnType("NVARCHAR2(20)")
                         .HasColumnName("PRIORITY");
 
+                    b.Property<Guid?>("RecurringActivityId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("RECURRING_ACTIVITY_ID");
+
+                    b.Property<DateTime?>("RecurringDueDate")
+                        .HasColumnType("TIMESTAMP(7)")
+                        .HasColumnName("RECURRING_DUE_DATE");
+
                     b.Property<DateTime>("StartDate")
                         .HasColumnType("TIMESTAMP(7)")
                         .HasColumnName("START_DATE");
@@ -124,6 +132,107 @@ namespace Taskplanner.infrastructure.Migrations
                     b.HasKey("TaskId");
 
                     b.ToTable("TP_PLANNERTASK", (string)null);
+                });
+
+            modelBuilder.Entity("Taskplanner.Core.Entities.RecurringActivity", b =>
+                {
+                    b.Property<Guid>("ActivityId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ACTIVITY_ID");
+
+                    b.Property<string>("AssigneeLdapUid")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("ASSIGNEE_UID");
+
+                    b.Property<string>("AssigneeName")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("NVARCHAR2(300)")
+                        .HasColumnName("ASSIGNEE_NAME");
+
+                    b.Property<string>("Category")
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("CATEGORY");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TIMESTAMP(7)")
+                        .HasColumnName("CREATED_AT");
+
+                    b.Property<string>("CreatedByLdapUid")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("CREATED_BY_UID");
+
+                    b.Property<string>("CreatedByName")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("NVARCHAR2(300)")
+                        .HasColumnName("CREATED_BY_NAME");
+
+                    b.Property<string>("Department")
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("DEPARTMENT");
+
+                    b.Property<DateTime>("FirstDueDate")
+                        .HasColumnType("TIMESTAMP(7)")
+                        .HasColumnName("FIRST_DUE_DATE");
+
+                    b.Property<int?>("FollowUpDaysBefore")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("FOLLOW_UP_DAYS_BEFORE");
+
+                    b.Property<string>("Frequency")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasColumnName("FREQUENCY");
+
+                    b.Property<int?>("IntervalCount")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("INTERVAL_COUNT");
+
+                    b.Property<string>("IntervalUnit")
+                        .HasMaxLength(10)
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("INTERVAL_UNIT");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("IS_ACTIVE");
+
+                    b.Property<string>("Months")
+                        .HasMaxLength(40)
+                        .HasColumnType("NVARCHAR2(40)")
+                        .HasColumnName("MONTHS");
+
+                    b.Property<string>("Priority")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasDefaultValue("Medium")
+                        .HasColumnName("PRIORITY");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("NVARCHAR2(300)")
+                        .HasColumnName("TITLE");
+
+                    b.Property<string>("Watchers")
+                        .HasMaxLength(2000)
+                        .HasColumnType("NVARCHAR2(2000)")
+                        .HasColumnName("WATCHERS");
+
+                    b.HasKey("ActivityId");
+
+                    b.ToTable("TP_RECURRINGACTIVITY", (string)null);
                 });
 
             modelBuilder.Entity("Taskplanner.Core.Entities.TaskAlert", b =>
@@ -290,6 +399,60 @@ namespace Taskplanner.infrastructure.Migrations
                     b.ToTable("TP_TASKDELEGATION", (string)null);
                 });
 
+            modelBuilder.Entity("Taskplanner.Core.Entities.TaskMilestone", b =>
+                {
+                    b.Property<Guid>("MilestoneId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("MILESTONE_ID");
+
+                    b.Property<string>("AssigneeLdapUid")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("ASSIGNEE_UID");
+
+                    b.Property<string>("AssigneeName")
+                        .HasMaxLength(300)
+                        .HasColumnType("NVARCHAR2(300)")
+                        .HasColumnName("ASSIGNEE_NAME");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("TIMESTAMP(7)")
+                        .HasColumnName("COMPLETED_AT");
+
+                    b.Property<DateTime?>("Deadline")
+                        .HasColumnType("TIMESTAMP(7)")
+                        .HasColumnName("DEADLINE");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasDefaultValue("Pending")
+                        .HasColumnName("STATUS");
+
+                    b.Property<DateTime>("TargetDate")
+                        .HasColumnType("TIMESTAMP(7)")
+                        .HasColumnName("TARGET_DATE");
+
+                    b.Property<Guid>("TaskId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("TASK_ID");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("NVARCHAR2(300)")
+                        .HasColumnName("TITLE");
+
+                    b.HasKey("MilestoneId");
+
+                    b.HasIndex("TaskId");
+
+                    b.ToTable("TP_TASKMILESTONE", (string)null);
+                });
+
             modelBuilder.Entity("Taskplanner.Core.Entities.TaskWatcher", b =>
                 {
                     b.Property<Guid>("WatcherId")
@@ -402,6 +565,15 @@ namespace Taskplanner.infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Task");
+                });
+
+            modelBuilder.Entity("Taskplanner.Core.Entities.TaskMilestone", b =>
+                {
+                    b.HasOne("Taskplanner.Core.Entities.PlannerTask", null)
+                        .WithMany()
+                        .HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Taskplanner.Core.Entities.TaskWatcher", b =>

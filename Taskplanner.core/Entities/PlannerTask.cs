@@ -46,6 +46,8 @@ public class PlannerTask
     public ICollection<TaskAlert> Alerts { get; set; } = new List<TaskAlert>();
     public ICollection<TaskComment> Comments { get; set; } = new List<TaskComment>();
     public ICollection<TaskWatcher> Watchers { get; set; } = new List<TaskWatcher>();
+    public Guid? RecurringActivityId { get; set; }
+    public DateTime? RecurringDueDate { get; set; }
 }
 
 [Table("TP_TASKDELEGATION")]

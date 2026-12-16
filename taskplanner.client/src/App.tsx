@@ -6,7 +6,7 @@ import {
     Navigate,
     Outlet,
 } from "react-router-dom";
-
+import ActivityCalendar from "./components/pages/ActivityCalendar"
 import { AuthProvider, useAuth } from "../hooks/useauth";
 
 import LoginPage from "./components/pages/Loginpage";
@@ -61,6 +61,7 @@ const AppRoutes: React.FC = () => {
                 <Route path="tasks/new" element={<TaskForm />} />
                 <Route path="tasks/:id" element={<TaskDetail />} />
                 <Route path="tasks/:id" element={<TaskDetail />} />
+                <Route path="calendar" element={<ActivityCalendar />} />
                 <Route path="ai-suggestion" element={<AiSuggestionsPage />} />
             </Route>
 

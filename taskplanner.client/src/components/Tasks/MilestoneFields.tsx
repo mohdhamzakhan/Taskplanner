@@ -4,14 +4,14 @@ export interface MilestoneDraft {
     key: number;
     title: string;
     targetDate: string;
+    deadline: string;
 }
 
-// Returns a message if a row is incomplete or past the deadline, otherwise ""
-export const checkMilestones = (items: MilestoneDraft[], deadline: string) => {
-    if (items.some(m => !m.title.trim() || !m.targetDate))
-        return "Give every milestone a title and a target date";
-    if (items.some(m => m.targetDate > deadline.slice(0, 10)))
-        return "A milestone date is after the task deadline";
+export const checkMilestones = (items: MilestoneDraft[], taskDeadline: string) => {
+    if (items.some(m => !m.title.trim() || !m.targetDate || !m.deadline))
+        return "Give every milestone a title, target date and deadline";
+    if (items.some(m => m.targetDate > m.deadline || m.deadline > taskDeadline.slice(0, 10)))
+        return "Use target date, then milestone deadline, then task deadline";
     return "";
 };
 
@@ -21,56 +21,36 @@ interface Props {
     onChange: (items: MilestoneDraft[]) => void;
 }
 
-const MilestoneFields: React.FC<Props> = ({ items, deadline, onChange }) => {
+const box = "border border-slate-300 rounded-xl px-4 py-3";
+
+const MilestoneFields: React.FC<Props> = ({ items, onChange }) => {
     const update = (key: number, patch: Partial<MilestoneDraft>) =>
         onChange(items.map(m => (m.key === key ? { ...m, ...patch } : m)));
-
-    // Stops Enter from creating the task while typing a milestone
-    const noSubmit = (e: React.KeyboardEvent) => {
-        if (e.key === "Enter") e.preventDefault();
-    };
 
     return (
         <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
             <h2 className="text-lg font-semibold text-slate-800 mb-5">Milestones</h2>
-
-            <div className="space-y-3">
-                {items.map((m, i) => (
-                    <div key={m.key} className="flex flex-col gap-3 md:flex-row md:items-center">
-                        <input
-                            value={m.title}
-                            maxLength={300}
-                            aria-label={`Milestone ${i + 1} title`}
-                            placeholder="Milestone title"
-                            onKeyDown={noSubmit}
-                            onChange={e => update(m.key, { title: e.target.value })}
-                            className="flex-1 border border-slate-300 rounded-xl px-4 py-3"
-                        />
-                        <input
-                            type="date"
-                            value={m.targetDate}
-                            max={deadline.slice(0, 10) || undefined}
-                            aria-label={`Milestone ${i + 1} target date`}
-                            onKeyDown={noSubmit}
-                            onChange={e => update(m.key, { targetDate: e.target.value })}
-                            className="border border-slate-300 rounded-xl px-4 py-3"
-                        />
-                        <button
-                            type="button"
-                            onClick={() => onChange(items.filter(x => x.key !== m.key))}
-                            className="text-sm text-red-600 hover:underline"
-                        >
-                            Remove
-                        </button>
-                    </div>
-                ))}
-            </div>
-
-            <button
-                type="button"
-                onClick={() => onChange([...items, { key: Date.now(), title: "", targetDate: "" }])}
-                className="mt-4 rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-50"
-            >
+            {items.map(m => (
+                <div key={m.key} className="mb-3 flex flex-col gap-3 md:flex-row md:items-end">
+                    <label className="flex flex-1 flex-col text-xs text-slate-500">Title
+                        <input className={box} maxLength={300} value={m.title}
+                            onChange={e => update(m.key, { title: e.target.value })} />
+                    </label>
+                    <label className="flex flex-col text-xs text-slate-500">Target date
+                        <input type="date" className={box} value={m.targetDate}
+                            onChange={e => update(m.key, { targetDate: e.target.value })} />
+                    </label>
+                    <label className="flex flex-col text-xs text-slate-500">Deadline
+                        <input type="date" className={box} value={m.deadline}
+                            onChange={e => update(m.key, { deadline: e.target.value })} />
+                    </label>
+                    {/* Only removes a row that hasn't been saved yet */}
+                    <button type="button" className="py-3 text-sm text-red-600"
+                        onClick={() => onChange(items.filter(x => x.key !== m.key))}>Remove</button>
+                </div>
+            ))}
+            <button type="button" className="rounded-xl border border-slate-300 px-4 py-2 text-sm"
+                onClick={() => onChange([...items, { key: Date.now(), title: "", targetDate: "", deadline: "" }])}>
                 + Add milestone
             </button>
         </div>
