@@ -263,6 +263,12 @@ const TaskDetail: React.FC = () => {
                                     {task.isAiGenerated && <Chip color="purple">AI Generated</Chip>}
                                     {task.isOverdue && <Chip color="red">Overdue</Chip>}
                                 </div>
+                                {task.parentTaskId && (
+                                    <button onClick={() => navigate(`/tasks/${task.parentTaskId}`)}
+                                        className="text-sm font-medium text-blue-600 hover:underline">
+                                        ← This task is a milestone of a larger task
+                                    </button>
+                                )}
                                 <h1 className="text-3xl font-bold leading-tight text-slate-900">
                                     {task.title}
                                 </h1>

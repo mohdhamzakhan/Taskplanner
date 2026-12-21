@@ -133,9 +133,9 @@ const TaskForm: React.FC = () => {
             try {
                 for (const m of milestones) {
                     await api.post(`/api/tasks/${res.taskId}/milestones`, {
-                        title: m.title,
-                        targetDate: m.targetDate,
-                        deadline: m.deadline,
+                        title: m.title, targetDate: m.targetDate, deadline: m.deadline,
+                        assigneeLdapUid: m.assigneeUid || undefined,
+                        assigneeName: m.assigneeName || undefined,
                     });
                 }
             } catch {

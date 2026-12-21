@@ -80,6 +80,7 @@ public class TaskDto
     public List<DelegationStepDto> DelegationChain { get; set; } = new();
     public List<TaskCommentDto> Comments { get; set; } = new();
     public List<TaskWatcherDto> Watchers { get; set; } = new();
+    public Guid? ParentTaskId { get; set; }
 }
 
 public class TaskListDto

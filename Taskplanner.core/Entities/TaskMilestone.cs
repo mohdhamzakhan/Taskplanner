@@ -14,6 +14,7 @@ public class TaskMilestone
     public string? AssigneeLdapUid { get; set; }      // set when delegated
     public string? AssigneeName { get; set; }
     public DateTime? CompletedAt { get; set; }        // set when Completed or Cancelled (closed)
+    public Guid? LinkedTaskId { get; set; }           // the task created for the assignee
 }
 
 public record WatcherRef(string Uid, string Name);

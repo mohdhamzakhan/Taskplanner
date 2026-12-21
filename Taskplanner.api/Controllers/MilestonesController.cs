@@ -7,10 +7,12 @@ using Taskplanner.Infrastructure.Data;
 
 namespace Taskplanner.API.Controllers;
 
-public record NewMilestone(string Title, DateTime TargetDate, DateTime Deadline);
+public record NewMilestone(string Title, DateTime TargetDate, DateTime Deadline,
+    string? AssigneeLdapUid = null, string? AssigneeName = null);
 public record MilestoneChange(string? Status, string? AssigneeLdapUid, string? AssigneeName);
 
-// There is deliberately no DELETE: cancel a milestone instead
+// There is deliberately no DELETE: cancel a milestone instead.
+// A milestone with an assignee becomes a real task for that person (see Link).
 [ApiController]
 [Authorize]
 [Route("api/tasks/{taskId:guid}/milestones")]
@@ -21,6 +23,7 @@ public class MilestonesController : ControllerBase
     public MilestonesController(AppDbContext db) => _db = db;
 
     private string Uid => User.FindFirstValue("uid") ?? "";
+    private string Name => User.FindFirstValue("displayName") ?? Uid;
     private bool Me(string? a) => string.Equals(a, Uid, StringComparison.OrdinalIgnoreCase);
     private ObjectResult Denied() => StatusCode(403, new { message = "You can't change this milestone" });
 
@@ -28,6 +31,43 @@ public class MilestonesController : ControllerBase
         _db.Tasks.Include(t => t.Watchers).FirstOrDefaultAsync(t => t.TaskId == id);
 
     private bool Manages(PlannerTask t) => Me(t.CreatedByLdapUid) || Me(t.AssigneeLdapUid);
+
+    // Creates the person's task and links it to the milestone. The caller saves.
+    private void Link(PlannerTask parent, TaskMilestone m, string uid, string name)
+    {
+        var child = new PlannerTask
+        {
+            Title = m.Title,
+            Description = $"Milestone of: {parent.Title}",
+            StartDate = DateTime.Now,
+            FollowUpDate = m.TargetDate.Date.AddHours(9),          // the planned date
+            Deadline = (m.Deadline ?? m.TargetDate).Date.AddHours(18),
+            Priority = parent.Priority,
+            Department = parent.Department,
+            Category = parent.Category,
+            AssigneeLdapUid = uid,
+            AssigneeName = name,
+            CreatedByLdapUid = Uid,
+            CreatedByName = Name,
+            ParentTaskId = parent.TaskId
+        };
+
+        // The person who assigned it and the parent's people can follow it
+        var followers = new[] { (Uid, Name),
+                (parent.CreatedByLdapUid, parent.CreatedByName),
+                (parent.AssigneeLdapUid ?? "", parent.AssigneeName ?? "") }
+            .Where(p => p.Item1 != "")
+            .GroupBy(p => p.Item1.ToLower()).Select(g => g.First());
+        foreach (var (u, n) in followers)
+            child.Watchers.Add(new TaskWatcher { TaskId = child.TaskId, LdapUid = u, DisplayName = n });
+
+        _db.Tasks.Add(child);
+        m.LinkedTaskId = child.TaskId;
+        m.AssigneeLdapUid = uid;
+        m.AssigneeName = name;
+        m.Status = "Pending";
+        m.CompletedAt = null;
+    }
 
     [HttpGet]
     public async Task<IActionResult> List(Guid taskId)
@@ -51,13 +91,17 @@ public class MilestonesController : ControllerBase
         if (dto.TargetDate.Date > dto.Deadline.Date || dto.Deadline.Date > task.Deadline.Date)
             return BadRequest(new { message = "Use target date, then milestone deadline, then task deadline" });
 
-        _db.TaskMilestones.Add(new TaskMilestone
+        var m = new TaskMilestone
         {
             TaskId = taskId,
             Title = dto.Title.Trim(),
             TargetDate = dto.TargetDate.Date,
             Deadline = dto.Deadline.Date
-        });
+        };
+        if (!string.IsNullOrEmpty(dto.AssigneeLdapUid))
+            Link(task, m, dto.AssigneeLdapUid, dto.AssigneeName ?? dto.AssigneeLdapUid);
+
+        _db.TaskMilestones.Add(m);
         await _db.SaveChangesAsync();
         return Ok();
     }
@@ -69,25 +113,18 @@ public class MilestonesController : ControllerBase
         var item = await _db.TaskMilestones
             .FirstOrDefaultAsync(m => m.MilestoneId == id && m.TaskId == taskId);
         if (task == null || item == null) return NotFound();
-        if (!Manages(task) && !Me(item.AssigneeLdapUid)) return Denied();
+
+        if (item.LinkedTaskId != null)
+            return BadRequest(new { message = "This milestone is a task. Change it from its task page." });
 
         if (!string.IsNullOrEmpty(dto.AssigneeLdapUid))
         {
-            item.AssigneeLdapUid = dto.AssigneeLdapUid;
-            item.AssigneeName = dto.AssigneeName;
-            item.Status = "Delegated";
-            item.CompletedAt = null;
-            // Watching lets the new person find the task
-            if (!task.Watchers.Any(w => w.LdapUid == dto.AssigneeLdapUid))
-                _db.TaskWatchers.Add(new TaskWatcher
-                {
-                    TaskId = taskId,
-                    LdapUid = dto.AssigneeLdapUid,
-                    DisplayName = dto.AssigneeName ?? dto.AssigneeLdapUid
-                });
+            if (!Manages(task)) return Denied();
+            Link(task, item, dto.AssigneeLdapUid, dto.AssigneeName ?? dto.AssigneeLdapUid);
         }
         else if (Statuses.Contains(dto.Status))
         {
+            if (!Manages(task) && !Me(item.AssigneeLdapUid)) return Denied();
             item.Status = dto.Status!;
             item.CompletedAt = dto.Status is "Completed" or "Cancelled" ? DateTime.Now : null;
         }

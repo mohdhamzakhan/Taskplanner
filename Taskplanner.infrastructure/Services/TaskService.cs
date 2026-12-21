@@ -364,6 +364,7 @@ public class TaskService : ITaskService
         ChromaDocumentId = task.ChromaDocumentId,
         CreatedAt = task.CreatedAt,
         UpdatedAt = task.UpdatedAt,
+        ParentTaskId = task.ParentTaskId,
         DelegationChain = task.Delegations
             .OrderBy(d => d.ChainLevel)
             .Select(d => new DelegationStepDto

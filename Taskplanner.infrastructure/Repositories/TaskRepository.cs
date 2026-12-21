@@ -235,7 +235,27 @@ public class TaskRepository : ITaskRepository
     }
 
     public async Task<PlannerTask> CreateAsync(PlannerTask task) { _db.Tasks.Add(task); await _db.SaveChangesAsync(); return task; }
-    public async Task<PlannerTask> UpdateAsync(PlannerTask task) { task.UpdatedAt = DateTime.Now; _db.Tasks.Update(task); await _db.SaveChangesAsync(); return task; }
+    public async Task<PlannerTask> UpdateAsync(PlannerTask task)
+    {
+        task.UpdatedAt = DateTime.Now;
+        _db.Tasks.Update(task);
+
+        // Keep the milestone this task belongs to in step with it
+        if (task.ParentTaskId.HasValue)
+        {
+            var m = await _db.TaskMilestones.FirstOrDefaultAsync(x => x.LinkedTaskId == task.TaskId);
+            if (m != null)
+            {
+                var closed = task.Status is TaskStatus.Completed or TaskStatus.Cancelled;
+                m.Status = task.Status == TaskStatus.Overdue ? "Pending" : task.Status.ToString();
+                m.CompletedAt = closed ? m.CompletedAt ?? DateTime.Now : null;
+                m.AssigneeLdapUid = task.AssigneeLdapUid;
+                m.AssigneeName = task.IsOtherAssignee ? task.AssigneeOtherName : task.AssigneeName;
+            }
+        }
+        await _db.SaveChangesAsync();
+        return task;
+    }
     public async Task DeleteAsync(Guid taskId) { var t = await _db.Tasks.FindAsync(taskId); if (t != null) { _db.Tasks.Remove(t); await _db.SaveChangesAsync(); } }
 
     public async Task<List<TaskDelegation>> GetDelegationChainAsync(Guid taskId) =>

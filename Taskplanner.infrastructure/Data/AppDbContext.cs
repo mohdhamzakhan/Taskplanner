@@ -62,6 +62,7 @@ public class AppDbContext : DbContext
             e.HasMany(t => t.Alerts).WithOne(a => a.Task).HasForeignKey(a => a.TaskId);
             e.Property(t => t.RecurringActivityId).HasColumnName("RECURRING_ACTIVITY_ID").HasColumnType("RAW(16)");
             e.Property(t => t.RecurringDueDate).HasColumnName("RECURRING_DUE_DATE");
+            e.Property(t => t.ParentTaskId).HasColumnName("PARENT_TASK_ID").HasColumnType("RAW(16)");
         });
 
         // ── TaskDelegation ───────────────────────────────
@@ -156,6 +157,7 @@ public class AppDbContext : DbContext
             e.Property(m => m.CompletedAt).HasColumnName("COMPLETED_AT");
             e.HasOne<PlannerTask>().WithMany().HasForeignKey(m => m.TaskId)
                 .OnDelete(DeleteBehavior.Cascade);
+            e.Property(m => m.LinkedTaskId).HasColumnName("LINKED_TASK_ID").HasColumnType("RAW(16)");
         });
 
         modelBuilder.Entity<RecurringActivity>(e =>

@@ -80,6 +80,7 @@ export interface Task {
     delegationChain: DelegationStep[];
     comments: TaskComment[];
     watchers: TaskWatcher[];
+    parentTaskId?: string;
 }
 
 export interface TaskListResponse {

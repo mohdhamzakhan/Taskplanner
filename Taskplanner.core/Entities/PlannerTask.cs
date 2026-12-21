@@ -48,6 +48,7 @@ public class PlannerTask
     public ICollection<TaskWatcher> Watchers { get; set; } = new List<TaskWatcher>();
     public Guid? RecurringActivityId { get; set; }
     public DateTime? RecurringDueDate { get; set; }
+    public Guid? ParentTaskId { get; set; }
 }
 
 [Table("TP_TASKDELEGATION")]

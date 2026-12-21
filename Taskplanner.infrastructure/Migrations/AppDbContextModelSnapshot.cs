@@ -95,6 +95,10 @@ namespace Taskplanner.infrastructure.Migrations
                         .HasColumnType("NUMBER(1)")
                         .HasColumnName("IS_OTHER_ASSIGNEE");
 
+                    b.Property<Guid?>("ParentTaskId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("PARENT_TASK_ID");
+
                     b.Property<string>("Priority")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -423,6 +427,10 @@ namespace Taskplanner.infrastructure.Migrations
                     b.Property<DateTime?>("Deadline")
                         .HasColumnType("TIMESTAMP(7)")
                         .HasColumnName("DEADLINE");
+
+                    b.Property<Guid?>("LinkedTaskId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("LINKED_TASK_ID");
 
                     b.Property<string>("Status")
                         .IsRequired()
