@@ -229,4 +229,42 @@ public class ActivitiesController : ControllerBase
         await _db.SaveChangesAsync();
         return Ok();
     }
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> Delete(Guid id)
+    {
+        var a = await _db.RecurringActivities.FirstOrDefaultAsync(x => x.ActivityId == id);
+        if (a == null) return NotFound();
+        if (a.CreatedByLdapUid != Uid) return StatusCode(403, new { message = "Only the creator can delete it" });
+        if (a.IsActive) return BadRequest(new { message = "Stop the activity before deleting it" });
+
+        var tasks = await _db.Tasks.Where(t => t.RecurringActivityId == id).ToListAsync();
+        foreach (var t in tasks) t.RecurringActivityId = null;
+
+        _db.RecurringActivities.Remove(a);
+        await _db.SaveChangesAsync();
+        return Ok();
+    }
+    [HttpGet("{id:guid}/missed")]
+    public async Task<IActionResult> Missed(Guid id)
+    {
+        var a = await _db.RecurringActivities.FirstOrDefaultAsync(x => x.ActivityId == id);
+        if (a == null) return NotFound();
+        if (a.CreatedByLdapUid != Uid) return StatusCode(403, new { message = "Only the creator can resume it" });
+        return Ok(await new RecurringTaskJob(_db).MissedDatesAsync(a));
+    }
+
+    [HttpPut("{id:guid}/resume")]
+    public async Task<IActionResult> Resume(Guid id, [FromQuery] bool createMissed)
+    {
+        var a = await _db.RecurringActivities.FirstOrDefaultAsync(x => x.ActivityId == id);
+        if (a == null) return NotFound();
+        if (a.CreatedByLdapUid != Uid) return StatusCode(403, new { message = "Only the creator can resume it" });
+        if (a.IsActive) return BadRequest(new { message = "This activity is already running" });
+
+        if (!createMissed) a.SkipBefore = DateTime.Today;
+        a.IsActive = true;
+        await _db.SaveChangesAsync();
+        await new RecurringTaskJob(_db).RunAsync();
+        return Ok();
+    }
 }

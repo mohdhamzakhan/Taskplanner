@@ -311,6 +311,9 @@ namespace Taskplanner.infrastructure.Migrations
                         .HasDefaultValue("Medium")
                         .HasColumnName("PRIORITY");
 
+                    b.Property<DateTime?>("SkipBefore")
+                        .HasColumnType("TIMESTAMP(7)");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(300)

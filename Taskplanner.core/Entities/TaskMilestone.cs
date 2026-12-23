@@ -40,7 +40,7 @@ public class RecurringActivity
     public string? IntervalUnit { get; set; }      // Custom: "Weeks" or "Months"
     public string? Months { get; set; }            // SelectedMonths: "1,4,7,10"
     public string? Watchers { get; set; }          // JSON list of WatcherRef
-
+    public DateTime? SkipBefore { get; set; }   // no tasks are auto-created before this date
     public List<WatcherRef> WatcherList() =>
         string.IsNullOrEmpty(Watchers)
             ? new List<WatcherRef>()

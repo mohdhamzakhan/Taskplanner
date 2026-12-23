@@ -22,10 +22,23 @@ public class RecurringTaskJob
                 .Select(t => t.RecurringDueDate).ToListAsync();
 
             foreach (var due in a.DueDatesUpTo(DateTime.Today.AddDays(CreateDaysAhead)))
-                if (due >= a.CreatedAt.Date && !made.Contains(due))
+                if (due >= StartFrom(a) && !made.Contains(due))
                     _db.Tasks.Add(Build(a, due));
         }
         await _db.SaveChangesAsync();
+    }
+
+    private static DateTime StartFrom(RecurringActivity a) =>
+    a.SkipBefore > a.CreatedAt.Date ? a.SkipBefore.Value : a.CreatedAt.Date;
+
+    // Past due dates that never got a task
+    public async Task<List<DateTime>> MissedDatesAsync(RecurringActivity a)
+    {
+        var made = await _db.Tasks.Where(t => t.RecurringActivityId == a.ActivityId)
+            .Select(t => t.RecurringDueDate).ToListAsync();
+
+        return a.DueDatesUpTo(DateTime.Today.AddDays(-1))
+            .Where(d => d >= StartFrom(a) && !made.Contains(d)).ToList();
     }
 
     // Creates one occurrence now, regardless of how far away it is.

@@ -45,6 +45,7 @@ const ActivityCalendar: React.FC = () => {
     const [rows, setRows] = useState<Row[]>([]);
     const [form, setForm] = useState(empty);
     const [error, setError] = useState("");
+    const [resume, setResume] = useState<{ row: Row; dates: string[] } | null>(null);
 
     const load = useCallback(async () => {
         setRows((await api.get<Row[]>(`/api/activities?year=${year}`)).data);
@@ -106,7 +107,20 @@ const ActivityCalendar: React.FC = () => {
         if (!window.confirm(`Create the task due ${date} now?`)) return;
         run(() => api.post(`/api/activities/${activityId}/create?dueDate=${date}`));
     };
+    const doResume = (id: string, createMissed: boolean) => {
+        setResume(null);
+        run(() => api.put(`/api/activities/${id}/resume?createMissed=${createMissed}`));
+    };
 
+    const askResume = async (row: Row) => {
+        try {
+            const { data } = await api.get<string[]>(`/api/activities/${row.activityId}/missed`);
+            if (data.length === 0) doResume(row.activityId, false);
+            else setResume({ row, dates: data });
+        } catch {
+            setError("Could not resume the activity");
+        }
+    };
     const cells = scoped.flatMap(r => r.cells);
     const shown = scoped
         .map(r => ({ ...r, cells: statusFilter ? r.cells.filter(c => c.status === statusFilter) : r.cells }))
@@ -335,13 +349,30 @@ const ActivityCalendar: React.FC = () => {
                                     {r.canStop && r.isActive && (
                                         <button className="mr-3 text-xs text-blue-600" onClick={() => startEdit(r)}>Edit</button>
                                     )}
-                                    {!r.isActive ? <span className="text-xs text-slate-400">Stopped</span>
-                                        : r.canStop && (
-                                            <button className="text-xs text-red-600"
-                                                onClick={() => run(() => api.put(`/api/activities/${r.activityId}/stop`))}>
-                                                Stop
-                                            </button>
-                                        )}
+                                    {!r.isActive ? (
+                                        <>
+                                            <span className="mr-3 text-xs text-slate-400">Stopped</span>
+                                            {r.canStop && (
+                                                <>
+                                                    <button className="mr-3 text-xs text-blue-600" onClick={() => askResume(r)}>
+                                                        Resume
+                                                    </button>
+                                                    <button className="text-xs text-red-600"
+                                                        onClick={() => {
+                                                            if (window.confirm(`Delete "${r.title}"? Its existing tasks will be kept.`))
+                                                                run(() => api.delete(`/api/activities/${r.activityId}`));
+                                                        }}>
+                                                        Delete
+                                                    </button>
+                                                </>
+                                            )}
+                                        </>
+                                    ) : r.canStop && (
+                                        <button className="text-xs text-red-600"
+                                            onClick={() => run(() => api.put(`/api/activities/${r.activityId}/stop`))}>
+                                            Stop
+                                        </button>
+                                    )}
                                 </td>
                                 {MONTHS.map((m, i) => (
                                     <td key={m} className="p-1 text-center">
@@ -360,6 +391,31 @@ const ActivityCalendar: React.FC = () => {
                     </tbody>
                 </table>
             </div>
+            {resume && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
+                    <div role="dialog" aria-modal="true" className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6">
+                        <h2 className="text-lg font-bold">Resume "{resume.row.title}"</h2>
+                        <p className="text-sm text-slate-600">
+                            {resume.dates.length} due date(s) were missed:
+                        </p>
+                        <p className="max-h-32 overflow-auto text-sm text-slate-500">
+                            {resume.dates.map(d => d.slice(0, 10)).join(", ")}
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                            <button className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white"
+                                onClick={() => doResume(resume.row.activityId, false)}>
+                                Skip missed dates
+                            </button>
+                            <button className={box} onClick={() => doResume(resume.row.activityId, true)}>
+                                Create missed tasks
+                            </button>
+                            <button className="px-3 text-sm text-slate-500" onClick={() => setResume(null)}>
+                                Cancel
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };
