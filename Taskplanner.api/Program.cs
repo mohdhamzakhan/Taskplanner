@@ -14,6 +14,7 @@ using System.Data;
 using System.Net;
 using System.Text;
 using System.Text.Json.Serialization;
+using Taskplanner.API.Audit;
 using Taskplanner.Core.Interfaces;
 using Taskplanner.Infrastructure.Data;
 using Taskplanner.Infrastructure.Hangfire;
@@ -24,8 +25,12 @@ using Taskplanner.Infrastructure.Services;
 var builder = WebApplication.CreateBuilder(args);
 
 // ── Database (Oracle + EF Core) ────────────────────────────
-builder.Services.AddDbContext<AppDbContext>(opt =>
-    opt.UseOracle(builder.Configuration.GetConnectionString("OracleDb")));
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<AuditInterceptor>();
+builder.Services.AddSingleton<AuditWriter>();
+builder.Services.AddDbContext<AppDbContext>((sp, opt) =>
+    opt.UseOracle(builder.Configuration.GetConnectionString("OracleDb"))
+       .AddInterceptors(sp.GetRequiredService<AuditInterceptor>()));
 
 // ── LDAP ───────────────────────────────────────────────────
 builder.Services.AddScoped<ILdapService, LdapService>();
@@ -212,6 +217,30 @@ if (app.Environment.IsDevelopment() || app.Environment.IsProduction())
 app.UseRouting();
 app.UseCors("TaskPlannerCors");
 app.UseAuthentication();
+// Log every change request made by a signed-in user, including refused ones
+app.Use(async (context, next) =>
+{
+    var method = context.Request.Method;
+    var path = context.Request.Path;
+    var track = (HttpMethods.IsPost(method) || HttpMethods.IsPut(method) || HttpMethods.IsDelete(method))
+                && path.StartsWithSegments("/api")
+                && !path.StartsWithSegments("/api/auth");
+    var failed = true;
+    try
+    {
+        await next();
+        failed = false;
+    }
+    finally
+    {
+        if (track && context.User.Identity?.IsAuthenticated == true)
+        {
+            var (uid, name) = AuditUser.From(context.User);
+            await context.RequestServices.GetRequiredService<AuditWriter>()
+                .WriteAsync(context, method, uid, name, failed ? 500 : context.Response.StatusCode);
+        }
+    }
+});
 app.UseAuthorization();
 app.UseHangfireDashboard("/hangfire", new DashboardOptions
 {

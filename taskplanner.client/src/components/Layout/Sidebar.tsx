@@ -63,6 +63,7 @@ const navItems = [
         label: "Activity Calendar",
         icon: <span>📅</span>
     },
+    { to: "/audit", label: "Audit History", icon: <span>🧾</span> },
     {
         to: "/ai-suggestion",
         label: "AI Suggestions",

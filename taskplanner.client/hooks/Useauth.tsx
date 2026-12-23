@@ -1,8 +1,6 @@
 ﻿import React, { createContext, useContext, useState } from 'react';
-import {
-    AuthUser
-} from '../src/types';
-import { getStoredUser, storeUser, clearUser } from '../src/services/api';
+import type { AuthUser } from '../src/types';
+import { api, getStoredUser, storeUser, clearUser } from '../src/services/api';
 
 interface AuthContextType {
     user: AuthUser | null;
@@ -24,8 +22,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setUserState(u);
     };
 
-    // Clears storage only — navigation handled by <PrivateLayout>
+    // Records the logout, then clears storage. <PrivateLayout> handles navigation.
     const logout = () => {
+        const token = getStoredUser()?.token;
+        if (token) {
+            api.post('/api/auth/logout', null, { headers: { Authorization: `Bearer ${token}` } })
+                .catch(() => { });
+        }
         clearUser();
         setUserState(null);
     };

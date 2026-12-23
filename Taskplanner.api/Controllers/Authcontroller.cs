@@ -1,4 +1,7 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿// Replaces: Taskplanner.api/Controllers/Authcontroller.cs
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Taskplanner.API.Audit;
 using Taskplanner.Core.DTOs;
 using Taskplanner.Core.Interfaces;
 using Taskplanner.Infrastructure.Services;
@@ -10,11 +13,13 @@ public class AuthController : ControllerBase
 {
     private readonly ILdapService _ldap;
     private readonly JwtService _jwt;
+    private readonly AuditWriter _audit;
 
-    public AuthController(ILdapService ldap, JwtService jwt)
+    public AuthController(ILdapService ldap, JwtService jwt, AuditWriter audit)
     {
         _ldap = ldap;
         _jwt = jwt;
+        _audit = audit;
     }
 
     [HttpPost("login")]
@@ -25,10 +30,14 @@ public class AuthController : ControllerBase
 
         var user = await _ldap.AuthenticateAsync(dto.Username, dto.Password);
         if (user == null)
+        {
+            await _audit.WriteAsync(HttpContext, "LoginFailed", dto.Username, null, 401);
             return Unauthorized("Invalid credentials");
+        }
 
         var token = _jwt.GenerateToken(user);
         var expiry = _jwt.GetExpiry();
+        await _audit.WriteAsync(HttpContext, "Login", user.Uid, user.DisplayName, 200);
 
         return Ok(new LoginResponseDto
         {
@@ -39,4 +48,14 @@ public class AuthController : ControllerBase
             ExpiresAt = expiry.expiresAt
         });
     }
+
+    [Authorize]
+    [HttpPost("logout")]
+    public async Task<IActionResult> Logout()
+    {
+        var (uid, name) = AuditUser.From(User);
+        await _audit.WriteAsync(HttpContext, "Logout", uid, name, 200);
+        return Ok();
+    }
+
 }

@@ -17,6 +17,7 @@ import TaskForm from "./components/Tasks/Taskform";
 import TaskDetail from "./components/Tasks/Taskdetail";
 import AiSuggestionsPage from "./components/pages/Aisuggestionspage";
 import AiScanProvider from "./providers/AiScanProvider";
+import AuditPage from "./components/pages/AuditPage";
 
 const PrivateLayout: React.FC = () => {
     const { user } = useAuth();
@@ -63,6 +64,7 @@ const AppRoutes: React.FC = () => {
                 <Route path="tasks/:id" element={<TaskDetail />} />
                 <Route path="calendar" element={<ActivityCalendar />} />
                 <Route path="ai-suggestion" element={<AiSuggestionsPage />} />
+                <Route path="audit" element={<AuditPage />} />  
             </Route>
 
             {/* Fallback */}

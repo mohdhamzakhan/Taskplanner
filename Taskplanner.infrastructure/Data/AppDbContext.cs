@@ -18,6 +18,8 @@ public class AppDbContext : DbContext
     public DbSet<TaskMilestone> TaskMilestones => Set<TaskMilestone>(); 
     public DbSet<RecurringActivity> RecurringActivities => Set<RecurringActivity>();
     public DbSet<UserChromaCollection> UserChromaCollections => Set<UserChromaCollection>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<AuditTrail> AuditTrails => Set<AuditTrail>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -182,6 +184,29 @@ public class AppDbContext : DbContext
             e.Property(a => a.IntervalUnit).HasColumnName("INTERVAL_UNIT").HasMaxLength(10);
             e.Property(a => a.Months).HasColumnName("MONTHS").HasMaxLength(40);
             e.Property(a => a.Watchers).HasColumnName("WATCHERS").HasMaxLength(2000);
+        });
+
+        modelBuilder.Entity<AuditLog>(e =>
+        {
+            e.HasKey(x => x.AuditLogId);
+            e.Property(x => x.UserUid).HasMaxLength(100);
+            e.Property(x => x.UserName).HasMaxLength(200);
+            e.Property(x => x.Action).HasMaxLength(20);
+            e.Property(x => x.Path).HasMaxLength(500);
+            e.Property(x => x.IpAddress).HasMaxLength(64);
+            e.HasIndex(x => new { x.UserUid, x.CreatedAt });
+        });
+
+        modelBuilder.Entity<AuditTrail>(e =>
+        {
+            e.HasKey(x => x.AuditTrailId);
+            e.Property(x => x.UserUid).HasMaxLength(100);
+            e.Property(x => x.UserName).HasMaxLength(200);
+            e.Property(x => x.EntityName).HasMaxLength(100);
+            e.Property(x => x.EntityId).HasMaxLength(200);
+            e.Property(x => x.TaskId).HasMaxLength(36);
+            e.Property(x => x.Operation).HasMaxLength(20);
+            e.HasIndex(x => x.TaskId);
         });
     }
 }

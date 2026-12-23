@@ -521,6 +521,7 @@ const TaskDetail: React.FC = () => {
                                 >
                                     View Chain
                                 </button>
+
                             )}
                         </div>
                     </section>
